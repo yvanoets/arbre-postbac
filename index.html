@@ -1,0 +1,1596 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="theme-color" content="#000091" />
+  <meta name="description" content="Arbre visuel interactif des formations post-bac en France - Données ouvertes Parcoursup (ESR)" />
+  <title>ArbrePostBac France — Explorateur Parcoursup</title>
+
+  <!-- Google Fonts : Marianne alternative / Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            marianne: {
+              blue: '#000091',
+              blueHover: '#1212ff',
+              blueLight: '#E3E3FD',
+              blueSoft: '#F5F5FE',
+              red: '#E1000F',
+              redLight: '#FEE9E9',
+              bg: '#F6F6F6',
+              border: '#DDDDDD',
+              text: '#161616',
+              muted: '#666666'
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- D3.js v7 pour le rendu de l'arbre interactif -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background-color: #F6F6F6;
+      color: #161616;
+      overflow-x: hidden;
+    }
+
+    /* Trame subtile de fond pour le canevas d'arbre */
+    .canvas-grid {
+      background-color: #FAFAFC;
+      background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+
+    /* Styles D3 des liens et noeuds */
+    .tree-link {
+      fill: none;
+      stroke: #94A3B8;
+      stroke-width: 1.8px;
+      stroke-opacity: 0.75;
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+    .tree-link.highlighted {
+      stroke: #000091;
+      stroke-width: 2.8px;
+      stroke-opacity: 1;
+    }
+
+    .node-card {
+      cursor: pointer;
+      transition: transform 0.18s ease, filter 0.18s ease;
+    }
+    .node-card:hover {
+      filter: drop-shadow(0 6px 14px rgba(0, 0, 145, 0.16));
+    }
+
+    @keyframes spinSlow {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    .animate-spin-slow {
+      animation: spinSlow 1.1s linear infinite;
+    }
+
+    /* Barre de défilement élégante */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F1F5F9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94A3B8;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen overflow-hidden select-none">
+
+  <!-- BANDEAU SUPÉRIEUR STYLE ÉTAT / DSFR -->
+  <header class="bg-white border-b border-gray-200 z-30 shadow-xs shrink-0">
+    <!-- Liseré tricolore discret -->
+    <div class="h-1 w-full flex">
+      <div class="w-1/3 bg-[#000091]"></div>
+      <div class="w-1/3 bg-white"></div>
+      <div class="w-1/3 bg-[#E1000F]"></div>
+    </div>
+
+    <div class="max-w-full mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <!-- Identité & Bloc Marianne -->
+      <div class="flex items-center gap-3">
+        <div class="flex flex-col border-r border-gray-200 pr-3">
+          <div class="flex items-center gap-1 text-[10px] font-extrabold tracking-wider uppercase leading-none text-[#161616]">
+            <span>RÉPUBLIQUE</span>
+          </div>
+          <div class="flex items-center gap-1 text-[10px] font-extrabold tracking-wider uppercase leading-tight text-[#161616]">
+            <span>FRANÇAISE</span>
+          </div>
+          <div class="mt-1 h-0.5 w-8 bg-[#E1000F]"></div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-lg bg-[#000091] text-white flex items-center justify-center shadow-xs shrink-0">
+            <!-- Icône Arbre SVG -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <circle cx="5" cy="12" r="2.5" fill="currentColor"/>
+              <circle cx="19" cy="6" r="2.5" fill="currentColor"/>
+              <circle cx="19" cy="12" r="2.5" fill="currentColor"/>
+              <circle cx="19" cy="18" r="2.5" fill="currentColor"/>
+              <path d="M7.5 12h4m0 0c2 0 2.5-6 5-6m-5 6h5m-5 0c2 0 2.5 6 5 6" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h1 class="text-base sm:text-lg font-extrabold text-[#000091] tracking-tight leading-none">
+                ArbrePostBac <span class="text-[#161616] font-bold">France</span>
+              </h1>
+              <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-[#E3E3FD] text-[#000091]">
+                Parcoursup OpenData
+              </span>
+            </div>
+            <p class="text-[11px] text-gray-500 hidden sm:block mt-0.5">
+              Cartographie interactive des formations de l'enseignement supérieur
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Indicateurs d'état & Actions PWA / Favoris -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <!-- Badge statut API / Réseau -->
+        <div id="api-status-badge" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200" title="État de la connexion aux données gouvernementales">
+          <span id="api-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <span id="api-status-text" class="hidden sm:inline">API ESR connectée</span>
+          <span id="api-status-text-short" class="sm:hidden">API</span>
+        </div>
+
+        <!-- Bouton Mes Vœux / Favoris -->
+        <button id="btn-open-favorites" type="button" class="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-[#F5F5FE] text-[#000091] hover:bg-[#E3E3FD] border border-[#C1C1FB] transition">
+          <svg class="w-4 h-4 text-[#E1000F]" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+          </svg>
+          <span class="hidden sm:inline">Mes Vœux</span>
+          <span id="favorites-count" class="inline-flex items-center justify-center px-1.5 py-0.5 text-[11px] font-bold rounded-full bg-[#000091] text-white">0</span>
+        </button>
+
+        <!-- Bouton Installation PWA -->
+        <button id="btn-install-pwa" type="button" class="hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-[#000091] text-white hover:bg-[#1212ff] shadow-xs transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+          </svg>
+          <span>Installer l'app</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- BARRE DE FILTRES ET AXES HIÉRARCHIQUES -->
+    <div class="bg-[#F6F6F6] border-t border-gray-200 px-3 sm:px-5 py-2.5">
+      <div class="flex flex-wrap items-center gap-2 lg:gap-3">
+        <!-- Sélecteur d'axe de l'arbre -->
+        <div class="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-gray-300 shadow-2xs w-full sm:w-auto">
+          <label for="select-hierarchy" class="text-xs font-bold text-[#000091] whitespace-nowrap flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 7h6m0 0v10m0-10l4 4m-4-4l-4 4m12-4h4m-4 6h4m-4 6h4"/>
+            </svg>
+            Axe :
+          </label>
+          <select id="select-hierarchy" class="text-xs sm:text-sm font-semibold text-gray-800 bg-transparent focus:outline-none w-full sm:w-auto cursor-pointer">
+            <option value="type_first">Filière → Mention → Établissements</option>
+            <option value="region_first">Région → Filière → Mention → Établissements</option>
+            <option value="status_first">Statut (Public/Privé) → Filière → Mention</option>
+          </select>
+        </div>
+
+        <!-- Recherche par mot-clé -->
+        <div class="relative flex-1 min-w-[200px] max-w-md">
+          <input id="input-search" type="text" placeholder="Rechercher (ex: Informatique, BUT, CPGE, Droit, Santé...)"
+            class="w-full pl-8 pr-8 py-1.5 text-xs sm:text-sm bg-white border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#000091] focus:border-transparent" />
+          <svg class="w-4 h-4 text-gray-400 absolute left-2.5 top-2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="11" cy="11" r="8"/><path stroke-linecap="round" d="M21 21l-4.35-4.35"/>
+          </svg>
+          <button id="btn-clear-search" type="button" class="hidden absolute right-2 top-1.5 text-gray-400 hover:text-gray-700 p-0.5" title="Effacer la recherche">
+            ✕
+          </button>
+        </div>
+
+        <!-- Filtre Région -->
+        <select id="filter-region" aria-label="Filtrer par région" class="text-xs sm:text-sm bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#000091]">
+          <option value="">Toutes les régions</option>
+        </select>
+
+        <!-- Filtre Statut Public / Privé -->
+        <select id="filter-status" aria-label="Filtrer par statut" class="text-xs sm:text-sm bg-white border border-gray-300 rounded-lg px-2.5 py-1.5 text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#000091]">
+          <option value="">Public & Privé</option>
+          <option value="Publics">Établissements Publics</option>
+          <option value="Privés">Établissements Privés</option>
+        </select>
+
+        <!-- Filtres rapides Pilules (Apprentissage / Internat) -->
+        <div class="flex items-center gap-1.5">
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-50 select-none">
+            <input id="filter-apprentissage" type="checkbox" class="rounded text-[#000091] focus:ring-[#000091]" />
+            <span>Apprentissage</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-gray-300 text-xs font-medium text-gray-700 cursor-pointer hover:bg-gray-50 select-none">
+            <input id="filter-internat" type="checkbox" class="rounded text-[#000091] focus:ring-[#000091]" />
+            <span>Internat</span>
+          </label>
+        </div>
+
+        <!-- Bouton Réinitialiser -->
+        <button id="btn-reset-filters" type="button" class="text-xs font-semibold text-[#000091] hover:underline px-2 py-1">
+          Réinitialiser
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ZONE PRINCIPALE : CANEVAS ARBRE OU VUE LISTE + PANNEAU LATÉRAL -->
+  <main class="relative flex-1 flex overflow-hidden">
+
+    <!-- CONTENEUR PRINCIPAL (ARBRE SVG + CONTRÔLES FLOTTANTS) -->
+    <section id="tree-viewport" class="relative flex-1 h-full canvas-grid overflow-hidden">
+
+      <!-- Barre d'outils flottante en haut à gauche (Mode d'affichage & Stats) -->
+      <div class="absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2">
+        <!-- Bascule Vue Arbre / Vue Liste -->
+        <div class="inline-flex rounded-lg bg-white p-1 shadow-sm border border-gray-200">
+          <button id="btn-view-tree" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold bg-[#000091] text-white transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7 12h10M7 12L4 9m3 3l-3 3m13-3l3-3m-3 3l3 3"/>
+            </svg>
+            Arbre visuel
+          </button>
+          <button id="btn-view-list" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-gray-700 hover:bg-gray-100 transition">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+            Explorateur Liste
+          </button>
+        </div>
+
+        <!-- Compteur total dynamique -->
+        <div class="bg-white/95 backdrop-blur-xs px-3 py-1.5 rounded-lg border border-gray-200 shadow-xs text-xs text-gray-600 flex items-center gap-2">
+          <span>Formations indexées :</span>
+          <strong id="total-formations-badge" class="text-[#000091] font-extrabold text-sm">Chargement...</strong>
+        </div>
+      </div>
+
+      <!-- Légende des couleurs par type de diplôme (en bas à gauche) -->
+      <div id="legend-box" class="hidden md:flex absolute bottom-3 left-3 z-20 bg-white/95 backdrop-blur-xs px-3 py-2 rounded-xl border border-gray-200 shadow-sm items-center gap-3 text-[11px]">
+        <span class="font-bold text-gray-700">Filières :</span>
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-blue-600"></i> Licence</span>
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-emerald-600"></i> BUT</span>
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-amber-600"></i> BTS</span>
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-purple-600"></i> CPGE</span>
+        <span class="inline-flex items-center gap-1"><i class="w-2.5 h-2.5 rounded-full bg-rose-600"></i> Ingénieur / Santé</span>
+      </div>
+
+      <!-- Contrôles de navigation flottants en bas à droite -->
+      <div id="tree-controls" class="absolute bottom-3 right-3 z-20 flex flex-col sm:flex-row items-end sm:items-center gap-1.5 bg-white/95 backdrop-blur-xs p-1.5 rounded-xl border border-gray-200 shadow-md">
+        <button id="btn-zoom-in" type="button" class="p-2 rounded-lg hover:bg-gray-100 text-gray-700 font-bold" title="Zoom avant (+)">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <button id="btn-zoom-out" type="button" class="p-2 rounded-lg hover:bg-gray-100 text-gray-700 font-bold" title="Zoom arrière (-)">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" d="M5 12h14"/></svg>
+        </button>
+        <button id="btn-center-tree" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-gray-100 text-xs font-semibold text-gray-700 flex items-center gap-1" title="Recentrer l'arbre">
+          <svg class="w-4 h-4 text-[#000091]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+          <span class="hidden lg:inline">Centrer</span>
+        </button>
+        <button id="btn-collapse-all" type="button" class="px-2.5 py-1.5 rounded-lg hover:bg-gray-100 text-xs font-semibold text-gray-700 flex items-center gap-1" title="Replier toutes les branches">
+          <svg class="w-4 h-4 text-gray-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 14h6v6m10-10h-6V4"/></svg>
+          <span class="hidden lg:inline">Tout replier</span>
+        </button>
+        <div class="h-5 w-px bg-gray-200 hidden sm:block"></div>
+        <button id="btn-export-png" type="button" class="px-2.5 py-1.5 rounded-lg bg-[#F5F5FE] hover:bg-[#E3E3FD] text-[#000091] text-xs font-bold flex items-center gap-1" title="Exporter l'arbre en image PNG">
+          <span>PNG</span>
+        </button>
+        <button id="btn-export-json" type="button" class="px-2.5 py-1.5 rounded-lg bg-[#F5F5FE] hover:bg-[#E3E3FD] text-[#000091] text-xs font-bold flex items-center gap-1" title="Exporter les données de l'arbre en JSON">
+          <span>JSON</span>
+        </button>
+      </div>
+
+      <!-- Aide contextuelle discrète -->
+      <div id="tree-hint" class="absolute top-14 left-3 z-10 pointer-events-none hidden sm:block">
+        <span class="inline-block bg-white/85 text-gray-600 text-[11px] px-2.5 py-1 rounded-md border border-gray-200/80">
+          💡 Cliquez sur un nœud pour déplier les sous-formations en direct • Glissez pour déplacer • Molette pour zoomer
+        </span>
+      </div>
+
+      <!-- CANEVAS SVG D3 -->
+      <svg id="tree-svg" class="w-full h-full cursor-grab active:cursor-grabbing"></svg>
+
+      <!-- VUE LISTE ALTERNATIVE (Masquée par défaut) -->
+      <div id="list-view-container" class="hidden absolute inset-0 bg-[#F6F6F6] overflow-y-auto pt-16 pb-20 px-4 sm:px-8 z-10">
+        <div class="max-w-5xl mx-auto">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-extrabold text-[#161616]">Explorateur tabulaire des formations</h2>
+            <span id="list-view-subtitle" class="text-xs text-gray-500">Affichage des formations correspondantes</span>
+          </div>
+          <div id="list-view-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <!-- Cartes générées dynamiquement -->
+          </div>
+          <div class="mt-6 text-center">
+            <button id="btn-load-more-list" type="button" class="px-5 py-2.5 rounded-lg bg-[#000091] text-white text-xs font-bold hover:bg-[#1212ff] shadow-xs">
+              Charger plus de formations
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ÉCRAN DE CHARGEMENT INITIAL -->
+      <div id="initial-loader" class="absolute inset-0 bg-white/80 backdrop-blur-xs z-30 flex flex-col items-center justify-center p-4">
+        <div class="w-12 h-12 border-4 border-[#E3E3FD] border-t-[#000091] rounded-full animate-spin mb-3"></div>
+        <p class="text-sm font-bold text-[#000091]">Interrogation de data.enseignementsup-recherche.gouv.fr...</p>
+        <p class="text-xs text-gray-500 mt-1">Construction de l'arborescence nationale Parcoursup</p>
+      </div>
+    </section>
+
+    <!-- PANNEAU LATÉRAL DE DÉTAILS D'UNE FORMATION / ÉTABLISSEMENT -->
+    <aside id="detail-drawer" class="fixed sm:static inset-y-0 right-0 w-full sm:w-[400px] lg:w-[440px] bg-white border-l border-gray-200 shadow-2xl sm:shadow-none z-40 transform translate-x-full sm:translate-x-0 sm:hidden flex flex-col h-full transition-transform duration-300">
+      <!-- En-tête du tiroir -->
+      <div class="px-5 py-4 bg-[#000091] text-white flex items-start justify-between gap-3 shrink-0">
+        <div>
+          <span id="detail-badge-type" class="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-white/20 text-white mb-1.5">
+            Filière
+          </span>
+          <h2 id="detail-title" class="text-base font-extrabold leading-snug">
+            Détails de la formation
+          </h2>
+        </div>
+        <button id="btn-close-drawer" type="button" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition" title="Fermer le panneau">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Contenu défilant de la fiche -->
+      <div id="detail-content" class="flex-1 overflow-y-auto p-5 space-y-4 select-text">
+        <!-- Rempli dynamiquement en JS -->
+      </div>
+
+      <!-- Pied de panneau avec actions -->
+      <div id="detail-footer" class="p-4 border-t border-gray-200 bg-gray-50 flex flex-col gap-2 shrink-0">
+        <!-- Boutons d'action générés dynamiquement -->
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- MODALE "MES VŒUX / FAVORIS" -->
+  <div id="favorites-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-gray-200 overflow-hidden">
+      <div class="px-5 py-4 bg-[#000091] text-white flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <svg class="w-5 h-5 text-amber-300" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+          </svg>
+          <h3 class="font-extrabold text-base">Mes Vœux & Formations sauvegardées</h3>
+        </div>
+        <button id="btn-close-favorites" type="button" class="p-1 rounded-lg hover:bg-white/20 text-white">✕</button>
+      </div>
+      <div id="favorites-list" class="p-5 overflow-y-auto flex-1 space-y-3 bg-[#F6F6F6]">
+        <!-- Liste des favoris -->
+      </div>
+      <div class="px-5 py-3 bg-white border-t border-gray-200 flex items-center justify-between">
+        <span class="text-xs text-gray-500">Sauvegardé localement pour consultation hors-ligne</span>
+        <button id="btn-export-favorites" type="button" class="px-3 py-1.5 rounded-lg bg-[#000091] text-white text-xs font-bold hover:bg-[#1212ff]">
+          Exporter ma liste (JSON)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- NOTIFICATION TOAST -->
+  <div id="toast-container" class="fixed bottom-16 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. CONFIGURATION PWA DYNAMIQUE (MANIFEST.JSON + SERVICE WORKER BLOB)
+     * ============================================================================
+     */
+    (function setupPWA() {
+      // Icône SVG encodée en Data URI pour le manifeste
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+        <rect width="512" height="512" rx="96" fill="#000091"/>
+        <rect x="0" y="472" width="512" height="40" fill="#E1000F"/>
+        <circle cx="130" cy="256" r="36" fill="#ffffff"/>
+        <circle cx="382" cy="136" r="36" fill="#ffffff"/>
+        <circle cx="382" cy="256" r="36" fill="#ffffff"/>
+        <circle cx="382" cy="376" r="36" fill="#ffffff"/>
+        <path d="M166 256h80m0 0c45 0 55-120 100-120m-100 120h100m-100 0c45 0 55 120 100 120" stroke="#ffffff" stroke-width="24" fill="none" stroke-linecap="round"/>
+      </svg>`;
+      const iconUrl = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgIcon)));
+
+      const manifest = {
+        name: "ArbrePostBac France - Explorateur Parcoursup",
+        short_name: "ArbrePostBac",
+        description: "Arbre visuel interactif des formations post-bac en France (OpenData ESR)",
+        start_url: window.location.href,
+        display: "standalone",
+        background_color: "#F6F6F6",
+        theme_color: "#000091",
+        icons: [
+          { src: iconUrl, sizes: "192x192", type: "image/svg+xml", purpose: "any maskable" },
+          { src: iconUrl, sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+        ]
+      };
+
+      try {
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestURL = URL.createObjectURL(manifestBlob);
+        const linkEl = document.createElement('link');
+        linkEl.rel = 'manifest';
+        linkEl.href = manifestURL;
+        document.head.appendChild(linkEl);
+      } catch (e) {
+        console.warn("Manifest Blob non supporté dans ce contexte :", e);
+      }
+
+      // Enregistrement du Service Worker si le protocole le permet (http/https)
+      if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.protocol === 'http:')) {
+        const swCode = `
+          const CACHE_NAME = 'arbre-postbac-v1';
+          self.addEventListener('install', (event) => {
+            self.skipWaiting();
+          });
+          self.addEventListener('activate', (event) => {
+            event.waitUntil(clients.claim());
+          });
+          self.addEventListener('fetch', (event) => {
+            const url = event.request.url;
+            // Cache dynamique des requêtes API data.enseignementsup-recherche.gouv.fr
+            if (url.includes('data.enseignementsup-recherche.gouv.fr')) {
+              event.respondWith(
+                caches.open(CACHE_NAME).then(async (cache) => {
+                  try {
+                    const networkResponse = await fetch(event.request);
+                    if (networkResponse && networkResponse.ok) {
+                      cache.put(event.request, networkResponse.clone());
+                    }
+                    return networkResponse;
+                  } catch (err) {
+                    const cached = await cache.match(event.request);
+                    if (cached) return cached;
+                    throw err;
+                  }
+                })
+              );
+            }
+          });
+        `;
+        try {
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          const swUrl = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swUrl).catch(() => {});
+        } catch (err) {
+          // Ignoré en mode sandbox/blob
+        }
+      }
+
+      // Gestion du bouton d'installation PWA (beforeinstallprompt)
+      let deferredPrompt = null;
+      const btnInstall = document.getElementById('btn-install-pwa');
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        btnInstall.classList.remove('hidden');
+      });
+
+      btnInstall.addEventListener('click', async () => {
+        if (!deferredPrompt) {
+          showToast("Utilisez le menu de votre navigateur (« Ajouter à l'écran d'accueil ») pour installer l'application.");
+          return;
+        }
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === 'accepted') {
+          btnInstall.classList.add('hidden');
+          showToast("Application installée avec succès !");
+        }
+        deferredPrompt = null;
+      });
+    })();
+
+    /**
+     * ============================================================================
+     * 2. DONNÉES DE SECOURS INTÉGRÉES (FALLBACK RICHE SI HORS-LIGNE / CORS)
+     * ============================================================================
+     */
+    const FALLBACK_FORMATIONS = [
+      { gta: "1001", g_ea_lib_vx: "Université Paris Cité", ville_etab: "Paris", acad_mies: "Paris", region_etab_aff: "Île-de-France", tf: "Licence", fl: "Licence - Informatique", tc: "Publics", app: "Sans apprentissage", int: "Sans internat", coordonnees_gps: { lat: 48.827, lon: 2.381 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=1001", etab_url: "https://u-paris.fr" },
+      { gta: "1002", g_ea_lib_vx: "Sorbonne Université", ville_etab: "Paris", acad_mies: "Paris", region_etab_aff: "Île-de-France", tf: "Licence", fl: "Licence - Mathématiques et Informatique", tc: "Publics", app: "Sans apprentissage", int: "Sans internat", coordonnees_gps: { lat: 48.847, lon: 2.356 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=1002", etab_url: "https://www.sorbonne-universite.fr" },
+      { gta: "1003", g_ea_lib_vx: "Université Claude Bernard Lyon 1", ville_etab: "Villeurbanne", acad_mies: "Lyon", region_etab_aff: "Auvergne-Rhône-Alpes", tf: "Licence", fl: "Licence - Sciences pour la santé", tc: "Publics", app: "Sans apprentissage", int: "Sans internat", coordonnees_gps: { lat: 45.781, lon: 4.868 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=1003", etab_url: "https://www.univ-lyon1.fr" },
+      { gta: "1004", g_ea_lib_vx: "Université Panthéon-Assas", ville_etab: "Paris", acad_mies: "Paris", region_etab_aff: "Île-de-France", tf: "Licence", fl: "Licence - Droit", tc: "Publics", app: "Sans apprentissage", int: "Sans internat", coordonnees_gps: { lat: 48.844, lon: 2.344 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=1004", etab_url: "https://www.assas-universite.fr" },
+      { gta: "1005", g_ea_lib_vx: "Université de Bordeaux", ville_etab: "Talence", acad_mies: "Bordeaux", region_etab_aff: "Nouvelle-Aquitaine", tf: "Licence", fl: "Licence - Droit", tc: "Publics", app: "Sans apprentissage", int: "Sans internat", coordonnees_gps: { lat: 44.805, lon: -0.596 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=1005", etab_url: "https://www.u-bordeaux.fr" },
+      { gta: "2001", g_ea_lib_vx: "IUT de Paris - Rives de Seine", ville_etab: "Paris", acad_mies: "Paris", region_etab_aff: "Île-de-France", tf: "BUT", fl: "BUT - Informatique", tc: "Publics", app: "En apprentissage", int: "Sans internat", coordonnees_gps: { lat: 48.842, lon: 2.268 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=2001", etab_url: "https://iutparis-seine.u-paris.fr" },
+      { gta: "2002", g_ea_lib_vx: "IUT de Toulouse - Paul Sabatier", ville_etab: "Toulouse", acad_mies: "Toulouse", region_etab_aff: "Occitanie", tf: "BUT", fl: "BUT - Génie Electrique et Informatique Industrielle", tc: "Publics", app: "En apprentissage", int: "Sans internat", coordonnees_gps: { lat: 43.561, lon: 1.468 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=2002", etab_url: "https://iut.univ-tlse3.fr" },
+      { gta: "2003", g_ea_lib_vx: "IUT de Nantes", ville_etab: "Nantes", acad_mies: "Nantes", region_etab_aff: "Pays de la Loire", tf: "BUT", fl: "BUT - Gestion des Entreprises et des Administrations", tc: "Publics", app: "En apprentissage", int: "Sans internat", coordonnees_gps: { lat: 47.281, lon: -1.515 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=2003", etab_url: "https://iutnantes.univ-nantes.fr" },
+      { gta: "2004", g_ea_lib_vx: "IUT de Lille", ville_etab: "Villeneuve-d'Ascq", acad_mies: "Lille", region_etab_aff: "Hauts-de-France", tf: "BUT", fl: "BUT - Informatique", tc: "Publics", app: "En apprentissage", int: "Sans internat", coordonnees_gps: { lat: 50.613, lon: 3.137 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=2004", etab_url: "https://iut.univ-lille.fr" },
+      { gta: "3001", g_ea_lib_vx: "Lycée Louis-le-Grand", ville_etab: "Paris", acad_mies: "Paris", region_etab_aff: "Île-de-France", tf: "CPGE", fl: "CPGE - MPSI (Mathématiques, Physique et Sciences de l'Ingénieur)", tc: "Publics", app: "Sans apprentissage", int: "Avec internat", coordonnees_gps: { lat: 48.848, lon: 2.344 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=3001", etab_url: "https://www.louislegrand.fr" },
+      { gta: "3002", g_ea_lib_vx: "Lycée du Parc", ville_etab: "Lyon", acad_mies: "Lyon", region_etab_aff: "Auvergne-Rhône-Alpes", tf: "CPGE", fl: "CPGE - PCSI (Physique, Chimie et Sciences de l'Ingénieur)", tc: "Publics", app: "Sans apprentissage", int: "Avec internat", coordonnees_gps: { lat: 45.771, lon: 4.856 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=3002", etab_url: "https://lyceeduparc.fr" },
+      { gta: "3003", g_ea_lib_vx: "Lycée Sainte-Geneviève", ville_etab: "Versailles", acad_mies: "Versailles", region_etab_aff: "Île-de-France", tf: "CPGE", fl: "CPGE - ECG (Économique et Commerciale voie Générale)", tc: "Privés", app: "Sans apprentissage", int: "Avec internat", coordonnees_gps: { lat: 48.803, lon: 2.150 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=3003", etab_url: "https://www.bginette.com" },
+      { gta: "3004", g_ea_lib_vx: "Lycée Masséna", ville_etab: "Nice", acad_mies: "Nice", region_etab_aff: "Provence-Alpes-Côte d'Azur", tf: "CPGE", fl: "CPGE - MPSI (Mathématiques, Physique et Sciences de l'Ingénieur)", tc: "Publics", app: "Sans apprentissage", int: "Avec internat", coordonnees_gps: { lat: 43.699, lon: 7.274 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=3004", etab_url: "https://www.lycee-massena.fr" },
+      { gta: "4001", g_ea_lib_vx: "Lycée Turgot", ville_etab: "Paris", acad_mies: "Paris", region_etab_aff: "Île-de-France", tf: "BTS", fl: "BTS - Services Informatiques aux Organisations (SIO)", tc: "Publics", app: "En apprentissage", int: "Sans internat", coordonnees_gps: { lat: 48.866, lon: 2.357 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=4001", etab_url: "https://pia.ac-paris.fr/serail/jcms/s2_100516/fr/accueil" },
+      { gta: "4002", g_ea_lib_vx: "Lycée La Martinière Duchère", ville_etab: "Lyon", acad_mies: "Lyon", region_etab_aff: "Auvergne-Rhône-Alpes", tf: "BTS", fl: "BTS - Comptabilité et Gestion", tc: "Publics", app: "Sans apprentissage", int: "Avec internat", coordonnees_gps: { lat: 45.783, lon: 4.795 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=4002", etab_url: "https://martiniere-duchere.ent.auvergnerhonealpes.fr" },
+      { gta: "4003", g_ea_lib_vx: "Campus Saint-Marc", ville_etab: "Rouen", acad_mies: "Normandie", region_etab_aff: "Normandie", tf: "BTS", fl: "BTS - Commerce International", tc: "Privés", app: "En apprentissage", int: "Sans internat", coordonnees_gps: { lat: 49.439, lon: 1.101 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=4003", etab_url: "https://www.campus-saint-marc.com" },
+      { gta: "5001", g_ea_lib_vx: "INSA Lyon", ville_etab: "Villeurbanne", acad_mies: "Lyon", region_etab_aff: "Auvergne-Rhône-Alpes", tf: "Formations des écoles d'ingénieurs", fl: "Formation d'ingénieur Bac + 5 - Sciences et Technologies", tc: "Publics", app: "Sans apprentissage", int: "Avec internat", coordonnees_gps: { lat: 45.782, lon: 4.878 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=5001", etab_url: "https://www.insa-lyon.fr" },
+      { gta: "5002", g_ea_lib_vx: "EPITA Paris", ville_etab: "Le Kremlin-Bicêtre", acad_mies: "Créteil", region_etab_aff: "Île-de-France", tf: "Formations des écoles d'ingénieurs", fl: "Formation d'ingénieur Bac + 5 - Informatique et Numérique", tc: "Privés", app: "En apprentissage", int: "Sans internat", coordonnees_gps: { lat: 48.815, lon: 2.363 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=5002", etab_url: "https://www.epita.fr" },
+      { gta: "6001", g_ea_lib_vx: "Université Aix-Marseille", ville_etab: "Marseille", acad_mies: "Aix-Marseille", region_etab_aff: "Provence-Alpes-Côte d'Azur", tf: "PASS", fl: "Parcours d'Accès Spécifique Santé (PASS) - Option Sciences de la Vie", tc: "Publics", app: "Sans apprentissage", int: "Sans internat", coordonnees_gps: { lat: 43.287, lon: 5.402 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=6001", etab_url: "https://www.univ-amu.fr" },
+      { gta: "6002", g_ea_lib_vx: "Université de Strasbourg", ville_etab: "Strasbourg", acad_mies: "Strasbourg", region_etab_aff: "Grand Est", tf: "PASS", fl: "Parcours d'Accès Spécifique Santé (PASS) - Option Droit", tc: "Publics", app: "Sans apprentissage", int: "Sans internat", coordonnees_gps: { lat: 48.576, lon: 7.747 }, fiche: "https://dossier.parcoursup.fr/Candidats/public/fiches/afficherFicheFormation?g_ta_cod=6002", etab_url: "https://www.unistra.fr" }
+    ];
+
+    /**
+     * ============================================================================
+     * 3. ÉTAT GLOBAL & CLIENT API OPENDATASOFT V2.1 (PARCOURSUP ESR)
+     * ============================================================================
+     */
+    const API_BASE = "https://data.enseignementsup-recherche.gouv.fr/api/explore/v2.1/catalog/datasets/fr-esr-cartographie_formations_parcoursup";
+
+    const state = {
+      isLiveAPI: true,
+      hierarchyMode: 'type_first', // 'type_first' | 'region_first' | 'status_first'
+      viewMode: 'tree', // 'tree' | 'list'
+      filters: {
+        search: '',
+        region: '',
+        status: '',
+        apprentissage: false,
+        internat: false
+      },
+      treeData: null,
+      selectedNode: null,
+      favorites: JSON.parse(localStorage.getItem('arbrepostbac_favorites') || '[]'),
+      listRecords: [],
+      listOffset: 0
+    };
+
+    // Définition des niveaux selon l'axe choisi
+    const HIERARCHY_LEVELS = {
+      type_first: [
+        { key: 'tf', label: 'Filière' },
+        { key: 'fl', label: 'Mention / Spécialité' },
+        { key: 'leaf', label: 'Établissement' }
+      ],
+      region_first: [
+        { key: 'region_etab_aff', label: 'Région' },
+        { key: 'tf', label: 'Filière' },
+        { key: 'fl', label: 'Mention / Spécialité' },
+        { key: 'leaf', label: 'Établissement' }
+      ],
+      status_first: [
+        { key: 'tc', label: 'Statut' },
+        { key: 'tf', label: 'Filière' },
+        { key: 'fl', label: 'Mention / Spécialité' },
+        { key: 'leaf', label: 'Établissement' }
+      ]
+    };
+
+    /**
+     * Construit la clause WHERE ODSQL à partir des filtres globaux et du chemin de l'arbre
+     */
+    function buildWhereClause(pathConditions = {}) {
+      const clauses = [];
+
+      // Filtres UI globaux
+      if (state.filters.region) {
+        clauses.push(`region_etab_aff="${escapeODSQL(state.filters.region)}"`);
+      }
+      if (state.filters.status) {
+        clauses.push(`tc="${escapeODSQL(state.filters.status)}"`);
+      }
+      if (state.filters.apprentissage) {
+        clauses.push(`app like "%apprentissage%" and not app like "%Sans%"`);
+      }
+      if (state.filters.internat) {
+        clauses.push(`int like "%Avec%"`);
+      }
+      if (state.filters.search.trim()) {
+        const q = escapeODSQL(state.filters.search.trim());
+        clauses.push(`(search(fl, "${q}") or search(tf, "${q}") or search(g_ea_lib_vx, "${q}") or search(ville_etab, "${q}"))`);
+      }
+
+      // Conditions héritées des nœuds parents de l'arbre
+      for (const [field, val] of Object.entries(pathConditions)) {
+        if (val !== undefined && val !== null) {
+          clauses.push(`${field}="${escapeODSQL(val)}"`);
+        }
+      }
+
+      return clauses.join(' and ');
+    }
+
+    function escapeODSQL(str) {
+      return String(str).replace(/"/g, '\\"');
+    }
+
+    /**
+     * Interroge l'API gouvernementale avec agrégation group_by ou récupération de fiches
+     */
+    async function fetchChildrenFromAPI(pathConditions, nextLevelKey) {
+      const where = buildWhereClause(pathConditions);
+
+      try {
+        if (nextLevelKey === 'leaf') {
+          // Récupérer les établissements concrets (feuilles)
+          const params = new URLSearchParams({
+            limit: '35',
+            order_by: 'g_ea_lib_vx ASC'
+          });
+          if (where) params.set('where', where);
+
+          const res = await fetch(`${API_BASE}/records?${params.toString()}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          updateApiBadge(true);
+          return (json.results || []).map(rec => ({
+            id: `leaf_${rec.gta || Math.random()}`,
+            name: rec.g_ea_lib_vx || 'Établissement',
+            sublabel: `${rec.ville_etab || ''} (${rec.tc || 'NC'})`,
+            levelKey: 'leaf',
+            count: 1,
+            record: rec,
+            isLeaf: true
+          }));
+        } else {
+          // Agrégation group_by sur le champ cible
+          const params = new URLSearchParams({
+            select: `${nextLevelKey} as val, count(*) as total`,
+            group_by: nextLevelKey,
+            order_by: 'total DESC',
+            limit: '30'
+          });
+          if (where) params.set('where', where);
+
+          const res = await fetch(`${API_BASE}/records?${params.toString()}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          updateApiBadge(true);
+
+          return (json.results || [])
+            .filter(r => r.val && r.val !== 'null')
+            .map(r => ({
+              id: `${nextLevelKey}_${r.val}_${Math.random().toString(36).slice(2, 7)}`,
+              name: r.val,
+              levelKey: nextLevelKey,
+              count: r.total || 0,
+              pathConditions: { ...pathConditions, [nextLevelKey]: r.val },
+              children: null, // Non encore chargé (lazy-loading au clic)
+              _children: null,
+              isLeaf: false
+            }));
+        }
+      } catch (error) {
+        console.warn("Bascule sur les données locales de démonstration :", error);
+        updateApiBadge(false);
+        return fetchChildrenFromFallback(pathConditions, nextLevelKey);
+      }
+    }
+
+    /**
+     * Filtrage local sur le jeu de secours en cas d'absence de réseau
+     */
+    function fetchChildrenFromFallback(pathConditions, nextLevelKey) {
+      const filtered = FALLBACK_FORMATIONS.filter(item => {
+        if (state.filters.region && item.region_etab_aff !== state.filters.region) return false;
+        if (state.filters.status && item.tc !== state.filters.status) return false;
+        if (state.filters.apprentissage && !item.app.toLowerCase().includes('en apprentissage')) return false;
+        if (state.filters.internat && !item.int.toLowerCase().includes('avec')) return false;
+        if (state.filters.search.trim()) {
+          const q = state.filters.search.toLowerCase();
+          const hay = `${item.tf} ${item.fl} ${item.g_ea_lib_vx} ${item.ville_etab}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        for (const [k, v] of Object.entries(pathConditions)) {
+          if (item[k] !== v) return false;
+        }
+        return true;
+      });
+
+      if (nextLevelKey === 'leaf') {
+        return filtered.map(rec => ({
+          id: `leaf_${rec.gta}`,
+          name: rec.g_ea_lib_vx,
+          sublabel: `${rec.ville_etab} (${rec.tc})`,
+          levelKey: 'leaf',
+          count: 1,
+          record: rec,
+          isLeaf: true
+        }));
+      }
+
+      const groups = {};
+      filtered.forEach(item => {
+        const val = item[nextLevelKey] || 'Autre';
+        groups[val] = (groups[val] || 0) + 1;
+      });
+
+      return Object.entries(groups)
+        .sort((a, b) => b[1] - a[1])
+        .map(([val, total]) => ({
+          id: `${nextLevelKey}_${val}`,
+          name: val,
+          levelKey: nextLevelKey,
+          count: total,
+          pathConditions: { ...pathConditions, [nextLevelKey]: val },
+          children: null,
+          _children: null,
+          isLeaf: false
+        }));
+    }
+
+    /**
+     * Charge la liste des régions pour le filtre déroulant
+     */
+    async function populateRegionsFilter() {
+      const select = document.getElementById('filter-region');
+      try {
+        const res = await fetch(`${API_BASE}/records?select=region_etab_aff&group_by=region_etab_aff&order_by=region_etab_aff ASC&limit=30`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        const regions = (data.results || []).map(r => r.region_etab_aff).filter(Boolean);
+        regions.forEach(reg => {
+          const opt = document.createElement('option');
+          opt.value = reg;
+          opt.textContent = reg;
+          select.appendChild(opt);
+        });
+      } catch {
+        const defaultRegions = ["Auvergne-Rhône-Alpes", "Bourgogne-Franche-Comté", "Bretagne", "Centre-Val de Loire", "Corse", "Grand Est", "Hauts-de-France", "Île-de-France", "Normandie", "Nouvelle-Aquitaine", "Occitanie", "Pays de la Loire", "Provence-Alpes-Côte d'Azur"];
+        defaultRegions.forEach(reg => {
+          const opt = document.createElement('option');
+          opt.value = reg;
+          opt.textContent = reg;
+          select.appendChild(opt);
+        });
+      }
+    }
+
+    function updateApiBadge(isLive) {
+      state.isLiveAPI = isLive;
+      const badge = document.getElementById('api-status-badge');
+      const dot = document.getElementById('api-status-dot');
+      const txt = document.getElementById('api-status-text');
+      const txtShort = document.getElementById('api-status-text-short');
+
+      if (isLive && navigator.onLine) {
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200";
+        dot.className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse";
+        txt.textContent = "API ESR en direct";
+        txtShort.textContent = "Direct";
+      } else {
+        badge.className = "flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200";
+        dot.className = "w-2 h-2 rounded-full bg-amber-500";
+        txt.textContent = navigator.onLine ? "Mode secours local" : "Mode hors-ligne";
+        txtShort.textContent = "Local";
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 4. MOTEUR D'ARBRE VISUEL INTERACTIF (D3.JS PAN & ZOOM + COURBES BÉZIER)
+     * ============================================================================
+     */
+    const svg = d3.select("#tree-svg");
+    const gContainer = svg.append("g").attr("class", "tree-container");
+    const gLinks = gContainer.append("g").attr("class", "links-layer");
+    const gNodes = gContainer.append("g").attr("class", "nodes-layer");
+
+    const zoomBehavior = d3.zoom()
+      .scaleExtent([0.2, 2.5])
+      .on("zoom", (event) => {
+        gContainer.attr("transform", event.transform);
+      });
+
+    svg.call(zoomBehavior);
+
+    // Palette sémantique par type de filière
+    function getNodeTheme(name, levelKey) {
+      if (levelKey === 'root') {
+        return { bg: '#000091', border: '#000091', text: '#FFFFFF', badgeBg: '#E1000F', badgeText: '#FFFFFF', accent: '#000091' };
+      }
+      if (levelKey === 'leaf') {
+        return { bg: '#FFFFFF', border: '#000091', text: '#161616', badgeBg: '#E3E3FD', badgeText: '#000091', accent: '#000091' };
+      }
+      const lower = (name || '').toLowerCase();
+      if (lower.includes('licence')) return { bg: '#FFFFFF', border: '#2563EB', text: '#1E3A8A', badgeBg: '#DBEAFE', badgeText: '#1D4ED8', accent: '#2563EB' };
+      if (lower.includes('but')) return { bg: '#FFFFFF', border: '#059669', text: '#064E3B', badgeBg: '#D1FAE5', badgeText: '#047857', accent: '#059669' };
+      if (lower.includes('bts')) return { bg: '#FFFFFF', border: '#D97706', text: '#78350F', badgeBg: '#FEF3C7', badgeText: '#B45309', accent: '#D97706' };
+      if (lower.includes('cpge')) return { bg: '#FFFFFF', border: '#7C3AED', text: '#4C1D95', badgeBg: '#EDE9FE', badgeText: '#6D28D9', accent: '#7C3AED' };
+      if (lower.includes('ingénieur') || lower.includes('pass') || lower.includes('santé')) {
+        return { bg: '#FFFFFF', border: '#E11D48', text: '#881337', badgeBg: '#FFE4E6', badgeText: '#BE123C', accent: '#E11D48' };
+      }
+      return { bg: '#FFFFFF', border: '#475569', text: '#1E293B', badgeBg: '#F1F5F9', badgeText: '#334155', accent: '#000091' };
+    }
+
+    function truncateLabel(str, max = 34) {
+      if (!str) return '';
+      return str.length > max ? str.slice(0, max - 1) + '…' : str;
+    }
+
+    /**
+     * Initialise la racine de l'arbre et charge le premier niveau
+     */
+    async function initTree() {
+      const loader = document.getElementById('initial-loader');
+      loader.classList.remove('hidden');
+
+      const levels = HIERARCHY_LEVELS[state.hierarchyMode];
+      const firstLevel = levels[0];
+
+      const children = await fetchChildrenFromAPI({}, firstLevel.key);
+      const totalCount = children.reduce((acc, c) => acc + (c.count || 0), 0);
+
+      document.getElementById('total-formations-badge').textContent = totalCount.toLocaleString('fr-FR');
+
+      state.treeData = {
+        id: 'root_parcoursup',
+        name: 'Parcoursup France',
+        sublabel: 'Enseignement Supérieur',
+        levelKey: 'root',
+        depthIndex: -1,
+        count: totalCount,
+        pathConditions: {},
+        children: children,
+        _children: null,
+        isLeaf: false
+      };
+
+      loader.classList.add('hidden');
+      renderTree(state.treeData, true);
+
+      if (state.viewMode === 'list') {
+        refreshListView(true);
+      }
+    }
+
+    /**
+     * Rendu D3 de l'arborescence avec transitions fluides
+     */
+    function renderTree(sourceNode, recenter = false) {
+      if (!state.treeData) return;
+
+      const root = d3.hierarchy(state.treeData, d => d.children);
+      const nodeWidth = 245;
+      const nodeHeight = 56;
+      const horizontalSpacing = 310;
+      const verticalSpacing = 72;
+
+      const treeLayout = d3.tree().nodeSize([verticalSpacing, horizontalSpacing]);
+      treeLayout(root);
+
+      const nodes = root.descendants();
+      const links = root.links();
+
+      // Générateur de courbe de Bézier horizontale
+      const diagonal = d3.linkHorizontal()
+        .x(d => d.y)
+        .y(d => d.x);
+
+      // --- 1. MISE À JOUR DES LIENS ---
+      const linkSelection = gLinks.selectAll("path.tree-link")
+        .data(links, d => d.target.data.id);
+
+      const linkEnter = linkSelection.enter()
+        .append("path")
+        .attr("class", "tree-link")
+        .attr("d", () => {
+          const o = { x: sourceNode.x0 || root.x, y: sourceNode.y0 || root.y };
+          return diagonal({ source: o, target: o });
+        });
+
+      linkEnter.merge(linkSelection)
+        .transition()
+        .duration(400)
+        .attr("d", diagonal);
+
+      linkSelection.exit()
+        .transition()
+        .duration(300)
+        .attr("d", () => {
+          const o = { x: sourceNode.x || root.x, y: sourceNode.y || root.y };
+          return diagonal({ source: o, target: o });
+        })
+        .remove();
+
+      // --- 2. MISE À JOUR DES NŒUDS ---
+      const nodeSelection = gNodes.selectAll("g.node-group")
+        .data(nodes, d => d.data.id);
+
+      const nodeEnter = nodeSelection.enter()
+        .append("g")
+        .attr("class", "node-group node-card")
+        .attr("transform", () => `translate(${sourceNode.y0 || root.y},${sourceNode.x0 || root.x})`)
+        .style("opacity", 0)
+        .on("click", async (event, d) => {
+          event.stopPropagation();
+          await handleNodeClick(d);
+        });
+
+      // Rectangle principal du nœud
+      nodeEnter.append("rect")
+        .attr("class", "node-rect")
+        .attr("x", 0)
+        .attr("y", -nodeHeight / 2)
+        .attr("width", nodeWidth)
+        .attr("height", nodeHeight)
+        .attr("rx", 12)
+        .attr("ry", 12)
+        .attr("fill", d => getNodeTheme(d.data.name, d.data.levelKey).bg)
+        .attr("stroke", d => getNodeTheme(d.data.name, d.data.levelKey).border)
+        .attr("stroke-width", d => d.data.levelKey === 'root' ? 2.5 : 1.8);
+
+      // Barre latérale colorée d'accentuation
+      nodeEnter.append("rect")
+        .attr("x", 0)
+        .attr("y", -nodeHeight / 2)
+        .attr("width", 6)
+        .attr("height", nodeHeight)
+        .attr("rx", 3)
+        .attr("fill", d => getNodeTheme(d.data.name, d.data.levelKey).accent);
+
+      // Titre principal du nœud
+      nodeEnter.append("text")
+        .attr("class", "node-title")
+        .attr("x", 16)
+        .attr("y", d => d.data.sublabel ? -5 : 4)
+        .attr("font-size", "12.5px")
+        .attr("font-weight", "700")
+        .attr("fill", d => getNodeTheme(d.data.name, d.data.levelKey).text)
+        .text(d => truncateLabel(d.data.name, d.data.isLeaf ? 28 : 26));
+
+      // Sous-titre (Ville / Statut pour les établissements ou info racine)
+      nodeEnter.append("text")
+        .attr("class", "node-subtitle")
+        .attr("x", 16)
+        .attr("y", 13)
+        .attr("font-size", "10.5px")
+        .attr("font-weight", "500")
+        .attr("fill", d => d.data.levelKey === 'root' ? '#CBD5E1' : '#64748B')
+        .text(d => truncateLabel(d.data.sublabel || '', 34));
+
+      // Badge compteur à droite du nœud (sauf feuille)
+      const badgeGroup = nodeEnter.filter(d => !d.data.isLeaf)
+        .append("g")
+        .attr("transform", `translate(${nodeWidth - 52}, -11)`);
+
+      badgeGroup.append("rect")
+        .attr("width", 42)
+        .attr("height", 22)
+        .attr("rx", 11)
+        .attr("fill", d => getNodeTheme(d.data.name, d.data.levelKey).badgeBg);
+
+      badgeGroup.append("text")
+        .attr("x", 21)
+        .attr("y", 15)
+        .attr("text-anchor", "middle")
+        .attr("font-size", "10.5px")
+        .attr("font-weight", "800")
+        .attr("fill", d => getNodeTheme(d.data.name, d.data.levelKey).badgeText)
+        .text(d => formatCompactNumber(d.data.count));
+
+      // Pastille d'expansion (+/-) ou flèche fiche sur le bord droit
+      const toggleIndicator = nodeEnter.append("g")
+        .attr("class", "node-toggle")
+        .attr("transform", `translate(${nodeWidth}, 0)`);
+
+      toggleIndicator.append("circle")
+        .attr("r", 10)
+        .attr("fill", d => d.data.isLeaf ? "#000091" : "#FFFFFF")
+        .attr("stroke", "#000091")
+        .attr("stroke-width", 1.8);
+
+      toggleIndicator.append("text")
+        .attr("class", "toggle-symbol")
+        .attr("y", 4)
+        .attr("text-anchor", "middle")
+        .attr("font-size", "12px")
+        .attr("font-weight", "800")
+        .attr("fill", d => d.data.isLeaf ? "#FFFFFF" : "#000091")
+        .text(d => d.data.isLeaf ? "→" : (d.children ? "−" : "+"));
+
+      // Transition d'entrée et mise à jour des nœuds existants
+      const nodeUpdate = nodeEnter.merge(nodeSelection);
+
+      nodeUpdate.transition()
+        .duration(400)
+        .attr("transform", d => `translate(${d.y},${d.x})`)
+        .style("opacity", 1);
+
+      // Mise à jour dynamique du symbole + / - / spinner
+      nodeUpdate.select(".toggle-symbol")
+        .text(d => {
+          if (d.data.isLoading) return "⟳";
+          if (d.data.isLeaf) return "→";
+          return d.children ? "−" : "+";
+        });
+
+      // Transition de sortie
+      nodeSelection.exit()
+        .transition()
+        .duration(300)
+        .attr("transform", () => `translate(${sourceNode.y || root.y},${sourceNode.x || root.x})`)
+        .style("opacity", 0)
+        .remove();
+
+      // Sauvegarder positions pour les animations suivantes
+      nodes.forEach(d => {
+        d.data.x0 = d.x;
+        d.data.y0 = d.y;
+      });
+
+      if (recenter) {
+        centerTreeView();
+      }
+    }
+
+    function formatCompactNumber(num) {
+      if (!num && num !== 0) return '';
+      if (num >= 10000) return (num / 1000).toFixed(0) + 'k';
+      if (num >= 1000) return (num / 1000).toFixed(1).replace('.0', '') + 'k';
+      return String(num);
+    }
+
+    /**
+     * Gestion du clic sur un nœud :
+     * - Si feuille : ouvre le panneau latéral avec les détails Parcoursup
+     * - Si branche : déplie/replie ou charge dynamiquement depuis l'API
+     */
+    async function handleNodeClick(d3Node) {
+      const data = d3Node.data;
+
+      // 1. Cas d'une formation feuille (Établissement)
+      if (data.isLeaf && data.record) {
+        openDetailDrawer(data.record);
+        return;
+      }
+
+      // 2. Si déjà déplié -> replier
+      if (data.children) {
+        data._children = data.children;
+        data.children = null;
+        renderTree(data, false);
+        return;
+      }
+
+      // 3. Si déjà chargé en cache mémoire -> redéplier immédiatement
+      if (data._children) {
+        data.children = data._children;
+        data._children = null;
+        renderTree(data, false);
+        return;
+      }
+
+      // 4. Sinon, charger dynamiquement le niveau suivant depuis l'API
+      const levels = HIERARCHY_LEVELS[state.hierarchyMode];
+      const currentLevelIdx = levels.findIndex(l => l.key === data.levelKey);
+      const nextLevel = levels[currentLevelIdx + 1];
+
+      if (!nextLevel) return;
+
+      data.isLoading = true;
+      renderTree(data, false);
+
+      const fetchedChildren = await fetchChildrenFromAPI(data.pathConditions, nextLevel.key);
+      data.isLoading = false;
+
+      if (fetchedChildren.length === 0) {
+        showToast("Aucune sous-formation trouvée pour ces critères.");
+        renderTree(data, false);
+        return;
+      }
+
+      data.children = fetchedChildren;
+      renderTree(data, false);
+    }
+
+    /**
+     * Centre la vue SVG sur la racine de l'arbre
+     */
+    function centerTreeView() {
+      const svgEl = document.getElementById('tree-svg');
+      const rect = svgEl.getBoundingClientRect();
+      const initialX = Math.max(40, rect.width * 0.08);
+      const initialY = rect.height / 2;
+
+      svg.transition()
+        .duration(450)
+        .call(zoomBehavior.transform, d3.zoomIdentity.translate(initialX, initialY).scale(0.92));
+    }
+
+    /**
+     * ============================================================================
+     * 5. PANNEAU LATÉRAL DE DÉTAILS & SYSTÈME DE FAVORIS ("MES VŒUX")
+     * ============================================================================
+     */
+    function openDetailDrawer(rec) {
+      const drawer = document.getElementById('detail-drawer');
+      const titleEl = document.getElementById('detail-title');
+      const typeBadge = document.getElementById('detail-badge-type');
+      const contentEl = document.getElementById('detail-content');
+      const footerEl = document.getElementById('detail-footer');
+
+      drawer.classList.remove('sm:hidden', 'translate-x-full');
+      drawer.classList.add('flex', 'translate-x-0');
+
+      typeBadge.textContent = rec.tf || 'Formation Post-Bac';
+      titleEl.textContent = rec.g_ea_lib_vx || 'Établissement';
+
+      const isPublic = (rec.tc || '').toLowerCase().includes('public');
+      const hasApp = (rec.app || '').toLowerCase().includes('en apprentissage');
+      const hasInt = (rec.int || '').toLowerCase().includes('avec');
+
+      const gps = rec.coordonnees_gps;
+      const mapsUrl = gps && gps.lat && gps.lon
+        ? `https://www.openstreetmap.org/?mlat=${gps.lat}&mlon=${gps.lon}#map=15/${gps.lat}/${gps.lon}`
+        : `https://www.openstreetmap.org/search?query=${encodeURIComponent((rec.g_ea_lib_vx || '') + ' ' + (rec.ville_etab || ''))}`;
+
+      contentEl.innerHTML = `
+        <div class="p-3.5 rounded-xl bg-[#F5F5FE] border border-[#C1C1FB]">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-[#000091] mb-1">Intitulé officiel de la formation</div>
+          <div class="text-sm font-extrabold text-[#161616] leading-snug">${escapeHTML(rec.fl || rec.tf || 'Non précisé')}</div>
+        </div>
+
+        <!-- Badges caractéristiques -->
+        <div class="flex flex-wrap gap-2">
+          <span class="px-2.5 py-1 rounded-md text-xs font-bold ${isPublic ? 'bg-blue-100 text-blue-900' : 'bg-purple-100 text-purple-900'}">
+            🏛️ ${escapeHTML(rec.tc || 'Statut NC')}
+          </span>
+          <span class="px-2.5 py-1 rounded-md text-xs font-bold ${hasApp ? 'bg-emerald-100 text-emerald-900' : 'bg-gray-100 text-gray-600'}">
+            💼 ${escapeHTML(rec.app || 'Apprentissage NC')}
+          </span>
+          <span class="px-2.5 py-1 rounded-md text-xs font-bold ${hasInt ? 'bg-amber-100 text-amber-900' : 'bg-gray-100 text-gray-600'}">
+            🛏️ ${escapeHTML(rec.int || 'Internat NC')}
+          </span>
+        </div>
+
+        <!-- Informations géographiques et académiques -->
+        <div class="bg-gray-50 rounded-xl p-4 border border-gray-200 space-y-2.5 text-xs">
+          <div class="flex justify-between gap-2 border-b border-gray-200 pb-2">
+            <span class="text-gray-500 font-medium">Commune</span>
+            <span class="font-bold text-gray-900 text-right">${escapeHTML(rec.ville_etab || 'Non renseignée')}</span>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-gray-200 pb-2">
+            <span class="text-gray-500 font-medium">Académie</span>
+            <span class="font-bold text-gray-900 text-right">${escapeHTML(rec.acad_mies || 'Non renseignée')}</span>
+          </div>
+          <div class="flex justify-between gap-2 border-b border-gray-200 pb-2">
+            <span class="text-gray-500 font-medium">Région</span>
+            <span class="font-bold text-gray-900 text-right">${escapeHTML(rec.region_etab_aff || 'Non renseignée')}</span>
+          </div>
+          <div class="flex justify-between gap-2">
+            <span class="text-gray-500 font-medium">Code formation (GTA)</span>
+            <span class="font-mono font-bold text-[#000091]">${escapeHTML(rec.gta || 'N/A')}</span>
+          </div>
+        </div>
+
+        <!-- Localisation & Liens externes -->
+        <div class="space-y-2 pt-1">
+          <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer"
+            class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-gray-300 hover:border-[#000091] hover:bg-[#F5F5FE] text-xs font-bold text-gray-800 transition">
+            <span>📍 Localiser sur la carte (OpenStreetMap)</span>
+            <span class="text-[#000091]">↗</span>
+          </a>
+          ${rec.etab_url ? `
+          <a href="${escapeHTML(rec.etab_url)}" target="_blank" rel="noopener noreferrer"
+            class="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl border border-gray-300 hover:border-[#000091] hover:bg-[#F5F5FE] text-xs font-bold text-gray-800 transition">
+            <span>🌐 Site officiel de l'établissement</span>
+            <span class="text-[#000091]">↗</span>
+          </a>` : ''}
+        </div>
+      `;
+
+      const isFav = state.favorites.some(f => f.gta === rec.gta && f.g_ea_lib_vx === rec.g_ea_lib_vx);
+
+      footerEl.innerHTML = `
+        <button id="btn-toggle-fav-drawer" type="button"
+          class="w-full py-2.5 px-4 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 transition ${isFav ? 'bg-amber-100 text-amber-900 border border-amber-300' : 'bg-[#F5F5FE] text-[#000091] border border-[#000091] hover:bg-[#E3E3FD]'}">
+          <span>${isFav ? '★ Retirer de Mes Vœux' : '☆ Ajouter à Mes Vœux'}</span>
+        </button>
+        ${rec.fiche ? `
+        <a href="${escapeHTML(rec.fiche)}" target="_blank" rel="noopener noreferrer"
+          class="w-full py-2.5 px-4 rounded-xl bg-[#000091] hover:bg-[#1212ff] text-white text-xs font-extrabold text-center shadow-xs transition">
+          Consulter la fiche officielle Parcoursup ↗
+        </a>` : ''}
+      `;
+
+      document.getElementById('btn-toggle-fav-drawer').onclick = () => {
+        toggleFavorite(rec);
+        openDetailDrawer(rec);
+      };
+    }
+
+    function closeDetailDrawer() {
+      const drawer = document.getElementById('detail-drawer');
+      drawer.classList.add('translate-x-full', 'sm:hidden');
+      drawer.classList.remove('flex', 'translate-x-0');
+    }
+
+    function toggleFavorite(rec) {
+      const idx = state.favorites.findIndex(f => f.gta === rec.gta && f.g_ea_lib_vx === rec.g_ea_lib_vx);
+      if (idx >= 0) {
+        state.favorites.splice(idx, 1);
+        showToast("Formation retirée de Mes Vœux.");
+      } else {
+        state.favorites.push(rec);
+        showToast("Formation enregistrée dans Mes Vœux !");
+      }
+      localStorage.setItem('arbrepostbac_favorites', JSON.stringify(state.favorites));
+      updateFavoritesBadge();
+    }
+
+    function updateFavoritesBadge() {
+      document.getElementById('favorites-count').textContent = state.favorites.length;
+    }
+
+    function renderFavoritesModal() {
+      const container = document.getElementById('favorites-list');
+      if (state.favorites.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-10 text-gray-500">
+            <p class="text-sm font-bold text-gray-700">Aucun vœu sauvegardé pour le moment</p>
+            <p class="text-xs mt-1">Explorez l'arbre et cliquez sur un établissement pour l'ajouter à votre sélection.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = state.favorites.map((rec, index) => `
+        <div class="bg-white p-3.5 rounded-xl border border-gray-200 shadow-2xs flex items-start justify-between gap-3">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-[#E3E3FD] text-[#000091] mb-1">${escapeHTML(rec.tf || '')}</span>
+            <h4 class="text-xs sm:text-sm font-extrabold text-gray-900">${escapeHTML(rec.fl || '')}</h4>
+            <p class="text-xs text-gray-600 mt-0.5 font-medium">${escapeHTML(rec.g_ea_lib_vx || '')} — ${escapeHTML(rec.ville_etab || '')}</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" onclick="inspectFavorite(${index})" class="px-2.5 py-1.5 rounded-lg bg-[#F5F5FE] text-[#000091] text-xs font-bold hover:bg-[#E3E3FD]">
+              Voir
+            </button>
+            <button type="button" onclick="removeFavorite(${index})" class="p-1.5 rounded-lg text-red-600 hover:bg-red-50 text-xs font-bold" title="Supprimer">
+              ✕
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.inspectFavorite = function(index) {
+      const rec = state.favorites[index];
+      if (rec) {
+        document.getElementById('favorites-modal').classList.add('hidden');
+        openDetailDrawer(rec);
+      }
+    };
+
+    window.removeFavorite = function(index) {
+      state.favorites.splice(index, 1);
+      localStorage.setItem('arbrepostbac_favorites', JSON.stringify(state.favorites));
+      updateFavoritesBadge();
+      renderFavoritesModal();
+    };
+
+    /**
+     * ============================================================================
+     * 6. VUE LISTE EXPLORATEUR ALTERNATIVE
+     * ============================================================================
+     */
+    async function refreshListView(reset = true) {
+      if (reset) {
+        state.listOffset = 0;
+        state.listRecords = [];
+      }
+      const grid = document.getElementById('list-view-grid');
+      if (reset) grid.innerHTML = '<div class="col-span-full text-center py-8 text-xs font-bold text-[#000091]">Chargement des formations...</div>';
+
+      const where = buildWhereClause({});
+      let newItems = [];
+
+      try {
+        const params = new URLSearchParams({
+          limit: '20',
+          offset: String(state.listOffset),
+          order_by: 'g_ea_lib_vx ASC'
+        });
+        if (where) params.set('where', where);
+        const res = await fetch(`${API_BASE}/records?${params.toString()}`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        newItems = data.results || [];
+      } catch {
+        newItems = fetchChildrenFromFallback({}, 'leaf').map(n => n.record).slice(state.listOffset, state.listOffset + 20);
+      }
+
+      state.listRecords = state.listRecords.concat(newItems);
+      state.listOffset += newItems.length;
+
+      if (state.listRecords.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-center py-10 text-sm text-gray-500">Aucune formation ne correspond à vos filtres.</div>';
+        return;
+      }
+
+      grid.innerHTML = state.listRecords.map((rec, idx) => `
+        <div onclick="openListRecord(${idx})" class="bg-white p-4 rounded-xl border border-gray-200 hover:border-[#000091] shadow-2xs hover:shadow-md transition cursor-pointer flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-[#E3E3FD] text-[#000091]">${escapeHTML(rec.tf || 'Formation')}</span>
+              <span class="text-[11px] font-semibold text-gray-500">${escapeHTML(rec.tc || '')}</span>
+            </div>
+            <h3 class="text-sm font-extrabold text-gray-900 line-clamp-2">${escapeHTML(rec.fl || '')}</h3>
+            <p class="text-xs font-semibold text-[#000091] mt-1">${escapeHTML(rec.g_ea_lib_vx || '')}</p>
+          </div>
+          <div class="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
+            <span>📍 ${escapeHTML(rec.ville_etab || '')} (${escapeHTML(rec.region_etab_aff || '')})</span>
+            <span class="font-bold text-[#000091]">Détails →</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.openListRecord = function(idx) {
+      const rec = state.listRecords[idx];
+      if (rec) openDetailDrawer(rec);
+    };
+
+    /**
+     * ============================================================================
+     * 7. EXPORTATIONS (PNG & JSON) + UTILITAIRES UI
+     * ============================================================================
+     */
+    function exportTreeJSON() {
+      if (!state.treeData) return;
+      const blob = new Blob([JSON.stringify(state.treeData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `arbre-parcoursup-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Arborescence exportée en JSON !");
+    }
+
+    function exportTreePNG() {
+      const svgEl = document.getElementById('tree-svg');
+      const bbox = gContainer.node().getBBox();
+      if (!bbox || bbox.width === 0) {
+        showToast("Dépliez au moins une branche avant d'exporter en PNG.");
+        return;
+      }
+
+      const padding = 40;
+      const width = Math.min(4000, Math.max(800, bbox.width + padding * 2));
+      const height = Math.min(4000, Math.max(600, bbox.height + padding * 2));
+
+      const clonedSvg = svgEl.cloneNode(true);
+      clonedSvg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      clonedSvg.setAttribute("width", width);
+      clonedSvg.setAttribute("height", height);
+      clonedSvg.setAttribute("viewBox", `${bbox.x - padding} ${bbox.y - padding} ${width} ${height}`);
+
+      const gClone = clonedSvg.querySelector('.tree-container');
+      if (gClone) gClone.removeAttribute('transform');
+
+      // Styles inline nécessaires pour le rendu Canvas
+      const styleEl = document.createElementNS("http://www.w3.org/2000/svg", "style");
+      styleEl.textContent = `
+        text { font-family: Inter, system-ui, sans-serif; }
+        .tree-link { fill: none; stroke: #94A3B8; stroke-width: 1.8px; }
+      `;
+      clonedSvg.insertBefore(styleEl, clonedSvg.firstChild);
+
+      const svgString = new XMLSerializer().serializeToString(clonedSvg);
+      const img = new Image();
+      const svgBlob = new Blob([svgString], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(svgBlob);
+
+      img.onload = function() {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FAFAFC';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+
+        canvas.toBlob((pngBlob) => {
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement('a');
+          a.href = pngUrl;
+          a.download = `arbre-parcoursup-${new Date().toISOString().slice(0, 10)}.png`;
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+          showToast("Image PNG générée avec succès !");
+        });
+      };
+      img.src = url;
+    }
+
+    function escapeHTML(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function showToast(message) {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = "bg-[#161616] text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg border border-gray-700 transition-opacity duration-300";
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        setTimeout(() => toast.remove(), 300);
+      }, 2800);
+    }
+
+    /**
+     * ============================================================================
+     * 8. ÉCOUTEURS D'ÉVÉNEMENTS & INITIALISATION
+     * ============================================================================
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      updateFavoritesBadge();
+      populateRegionsFilter();
+      initTree();
+
+      // Changement d'axe de hiérarchie
+      document.getElementById('select-hierarchy').addEventListener('change', (e) => {
+        state.hierarchyMode = e.target.value;
+        initTree();
+      });
+
+      // Recherche avec debounce
+      let searchTimeout = null;
+      const searchInput = document.getElementById('input-search');
+      const clearSearchBtn = document.getElementById('btn-clear-search');
+
+      searchInput.addEventListener('input', (e) => {
+        state.filters.search = e.target.value;
+        clearSearchBtn.classList.toggle('hidden', !e.target.value);
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => initTree(), 420);
+      });
+
+      clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        state.filters.search = '';
+        clearSearchBtn.classList.add('hidden');
+        initTree();
+      });
+
+      // Filtres Région, Statut, Apprentissage, Internat
+      document.getElementById('filter-region').addEventListener('change', (e) => {
+        state.filters.region = e.target.value;
+        initTree();
+      });
+
+      document.getElementById('filter-status').addEventListener('change', (e) => {
+        state.filters.status = e.target.value;
+        initTree();
+      });
+
+      document.getElementById('filter-apprentissage').addEventListener('change', (e) => {
+        state.filters.apprentissage = e.target.checked;
+        initTree();
+      });
+
+      document.getElementById('filter-internat').addEventListener('change', (e) => {
+        state.filters.internat = e.target.checked;
+        initTree();
+      });
+
+      // Réinitialisation des filtres
+      document.getElementById('btn-reset-filters').addEventListener('click', () => {
+        state.filters = { search: '', region: '', status: '', apprentissage: false, internat: false };
+        searchInput.value = '';
+        clearSearchBtn.classList.add('hidden');
+        document.getElementById('filter-region').value = '';
+        document.getElementById('filter-status').value = '';
+        document.getElementById('filter-apprentissage').checked = false;
+        document.getElementById('filter-internat').checked = false;
+        initTree();
+      });
+
+      // Contrôles de zoom & navigation arbre
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        svg.transition().duration(250).call(zoomBehavior.scaleBy, 1.28);
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        svg.transition().duration(250).call(zoomBehavior.scaleBy, 0.78);
+      });
+      document.getElementById('btn-center-tree').addEventListener('click', centerTreeView);
+
+      document.getElementById('btn-collapse-all').addEventListener('click', () => {
+        if (!state.treeData || !state.treeData.children) return;
+        state.treeData.children.forEach(child => {
+          if (child.children) {
+            child._children = child.children;
+            child.children = null;
+          }
+        });
+        renderTree(state.treeData, true);
+      });
+
+      // Exports PNG / JSON
+      document.getElementById('btn-export-png').addEventListener('click', exportTreePNG);
+      document.getElementById('btn-export-json').addEventListener('click', exportTreeJSON);
+
+      // Bascule Vue Arbre / Vue Liste
+      const btnTree = document.getElementById('btn-view-tree');
+      const btnList = document.getElementById('btn-view-list');
+      const listContainer = document.getElementById('list-view-container');
+
+      btnTree.addEventListener('click', () => {
+        state.viewMode = 'tree';
+        btnTree.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold bg-[#000091] text-white transition";
+        btnList.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-gray-700 hover:bg-gray-100 transition";
+        listContainer.classList.add('hidden');
+      });
+
+      btnList.addEventListener('click', () => {
+        state.viewMode = 'list';
+        btnList.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold bg-[#000091] text-white transition";
+        btnTree.className = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-gray-700 hover:bg-gray-100 transition";
+        listContainer.classList.remove('hidden');
+        refreshListView(true);
+      });
+
+      document.getElementById('btn-load-more-list').addEventListener('click', () => refreshListView(false));
+
+      // Fermeture panneau détails
+      document.getElementById('btn-close-drawer').addEventListener('click', closeDetailDrawer);
+
+      // Modale Favoris
+      document.getElementById('btn-open-favorites').addEventListener('click', () => {
+        renderFavoritesModal();
+        document.getElementById('favorites-modal').classList.remove('hidden');
+      });
+      document.getElementById('btn-close-favorites').addEventListener('click', () => {
+        document.getElementById('favorites-modal').classList.add('hidden');
+      });
+      document.getElementById('btn-export-favorites').addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state.favorites, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `mes-voeux-parcoursup.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      // Surveillance réseau en temps réel
+      window.addEventListener('online', () => updateApiBadge(true));
+      window.addEventListener('offline', () => updateApiBadge(false));
+    });
+  </script>
+</body>
+</html>
