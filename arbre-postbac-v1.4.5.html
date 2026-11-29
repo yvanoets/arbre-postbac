@@ -1,0 +1,1262 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArbrePostBac France - v1.4.5</title>
+  <meta name="theme-color" content="#000091" />
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <style>
+    :root {
+      --dsfr-blue: #000091;
+      --dsfr-blue-hover: #1212ff;
+      --dsfr-bg: #f6f6f6;
+      --dsfr-surface: #ffffff;
+      --dsfr-border: #dddddd;
+      --dsfr-text: #161616;
+      --dsfr-muted: #666666;
+      --dsfr-success: #18753c;
+      --dsfr-warning: #b34000;
+      --dsfr-error: #ce0500;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--dsfr-bg);
+      color: var(--dsfr-text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background: var(--dsfr-surface);
+      border-bottom: 2px solid var(--dsfr-blue);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-badge {
+      background: var(--dsfr-blue);
+      color: #fff;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-size: 0.85rem;
+    }
+    h1 { margin: 0; font-size: 1.15rem; color: var(--dsfr-blue); }
+    .subtitle { font-size: 0.8rem; color: var(--dsfr-muted); }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    input, select, button {
+      font-family: inherit;
+      font-size: 0.86rem;
+      padding: 7px 10px;
+      border-radius: 4px;
+      border: 1px solid var(--dsfr-border);
+      background: var(--dsfr-surface);
+      color: var(--dsfr-text);
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button.primary {
+      background: var(--dsfr-blue);
+      color: #fff;
+      border-color: var(--dsfr-blue);
+    }
+    button.primary:hover { background: var(--dsfr-blue-hover); }
+    button.active {
+      background: #e3e3fd;
+      color: var(--dsfr-blue);
+      border-color: var(--dsfr-blue);
+    }
+    .dev-bar {
+      background: #1b1b3a;
+      color: #f5f5ff;
+      padding: 8px 18px;
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid #353566;
+    }
+    .dev-bar.visible { display: flex; }
+    .dev-bar button {
+      background: #2b2b57;
+      color: #fff;
+      border-color: #4b4b88;
+      font-size: 0.82rem;
+      padding: 5px 10px;
+    }
+    .dev-bar button:hover { background: #3c3c78; }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 14px;
+      padding: 14px 18px;
+      min-height: 540px;
+    }
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--dsfr-surface);
+      border: 1px solid var(--dsfr-border);
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    #tree-container {
+      width: 100%;
+      height: 520px;
+      border: 1px solid #e5e5e5;
+      border-radius: 4px;
+      overflow: hidden;
+      background: #fafaff;
+      position: relative;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #list-container {
+      display: none;
+      max-height: 520px;
+      overflow: auto;
+      border: 1px solid #e5e5e5;
+      border-radius: 4px;
+      padding: 10px;
+      background: #fff;
+    }
+    svg#tree-svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+    }
+    .link { fill: none; stroke: #9aa0c7; stroke-width: 1.6px; }
+    .node circle.node-dot { stroke: var(--dsfr-blue); stroke-width: 2px; }
+    .node text { font-size: 12px; fill: var(--dsfr-text); }
+    .toggle-badge { cursor: pointer; }
+    .toggle-circle { fill: var(--dsfr-blue); stroke: #fff; stroke-width: 1.5px; }
+    .toggle-text {
+      fill: #fff !important;
+      font-weight: 700;
+      font-size: 12px !important;
+      text-anchor: middle;
+      dominant-baseline: central;
+      pointer-events: none;
+    }
+    .detail-box, .voeux-box {
+      border-top: 1px solid var(--dsfr-border);
+      padding-top: 10px;
+      font-size: 0.86rem;
+      line-height: 1.45;
+    }
+    .tag {
+      display: inline-block;
+      background: #ececfe;
+      color: var(--dsfr-blue);
+      padding: 2px 7px;
+      border-radius: 3px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      margin-right: 4px;
+      margin-bottom: 4px;
+    }
+    .voeu-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border: 1px solid #e5e5e5;
+      border-radius: 4px;
+      margin-top: 6px;
+      background: #fafafa;
+    }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #fff;
+      color: #161616;
+      border-radius: 6px;
+      width: 100%;
+      max-width: 960px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-header {
+      padding: 12px 16px;
+      background: var(--dsfr-blue);
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-body {
+      padding: 16px;
+      overflow: auto;
+      flex: 1;
+      font-size: 0.86rem;
+    }
+    pre.log-view {
+      background: #11131a;
+      color: #d8e2ff;
+      padding: 12px;
+      border-radius: 4px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 0;
+      font-size: 0.8rem;
+    }
+    .test-pass { color: var(--dsfr-success); font-weight: 700; }
+    .test-fail { color: var(--dsfr-error); font-weight: 700; }
+    footer {
+      background: var(--dsfr-surface);
+      border-top: 1px solid var(--dsfr-border);
+      padding: 10px 18px;
+      font-size: 0.78rem;
+      color: var(--dsfr-muted);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+    }
+  </style>
+  <script>
+    window.__BOOT_ERRORS__ = [];
+    window.addEventListener("error", function (ev) {
+      var detail = {
+        message: (ev && ev.message) || "Erreur JS",
+        filename: (ev && ev.filename) || "",
+        lineno: (ev && ev.lineno) || 0,
+        colno: (ev && ev.colno) || 0,
+        stack: (ev && ev.error && ev.error.stack) || ""
+      };
+      window.__BOOT_ERRORS__.push({ type: "error", detail: detail, time: new Date().toISOString() });
+      if (typeof window.__appendRuntimeErrorToLogs === "function") {
+        window.__appendRuntimeErrorToLogs("error", detail);
+      } else {
+        var devBar = document.getElementById("dev-bar");
+        if (devBar) devBar.classList.add("visible");
+        var st = document.getElementById("dev-status");
+        if (st) st.textContent = "[ERR] " + detail.message;
+      }
+    });
+    window.addEventListener("unhandledrejection", function (ev) {
+      var reason = ev && ev.reason;
+      var detail = {
+        message: reason && reason.message ? reason.message : String(reason || "Promesse rejetée"),
+        stack: reason && reason.stack ? reason.stack : ""
+      };
+      window.__BOOT_ERRORS__.push({ type: "unhandledrejection", detail: detail, time: new Date().toISOString() });
+      if (typeof window.__appendRuntimeErrorToLogs === "function") {
+        window.__appendRuntimeErrorToLogs("unhandledrejection", detail);
+      }
+    });
+  </script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-badge">MESR · v1.4.5</div>
+      <div>
+        <h1 id="app-title">ArbrePostBac France - v1.4.5</h1>
+        <div class="subtitle">Cartographie Parcoursup, spécialités Terminale, métiers &amp; vœux</div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <input id="search-input" type="search" placeholder="Ex. Ingenieur telecom, BUT..." />
+      <select id="spec-filter" aria-label="Spécialité de Terminale">
+        <option value="">Toutes spécialités Terminale</option>
+        <option value="maths-pc">Maths + Physique-Chimie</option>
+        <option value="maths-nsi">Maths + NSI</option>
+        <option value="svt-pc">SVT + Physique-Chimie</option>
+        <option value="hggsp-ses">HGGSP + SES</option>
+      </select>
+      <select id="group-mode" aria-label="Mode de regroupement">
+        <option value="type-region">Filière → Région</option>
+        <option value="region-type">Région → Filière</option>
+        <option value="spec-metier">Spécialité Terminale → Métier</option>
+      </select>
+      <button id="search-btn" class="primary">Rechercher</button>
+      <button id="reset-btn">Réinitialiser</button>
+      <button id="dev-toggle-btn" aria-pressed="false">🛠️ Dev</button>
+    </div>
+  </header>
+
+  <div id="dev-bar" class="dev-bar">
+    <strong>Mode Dev v1.4.5</strong>
+    <button id="unit-tests-btn">🧪 Unit Tests</button>
+    <button id="stats-btn">📊 Stats</button>
+    <button id="logs-btn">📜 Logs</button>
+    <span id="dev-status" style="margin-left:auto;font-size:0.8rem;opacity:0.85;">Prêt</span>
+  </div>
+
+  <main>
+    <section class="panel">
+      <div class="panel-header">
+        <div>
+          <strong>Exploration des formations</strong>
+          <span id="data-source-badge" class="tag">API / Secours</span>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <button id="view-tree-btn" class="active">🌳 Arbre</button>
+          <button id="view-list-btn">📋 Liste</button>
+          <button id="center-tree-btn">🎯 Centrer</button>
+          <button id="export-json-btn">💾 JSON</button>
+          <button id="export-png-btn">🖼️ PNG</button>
+        </div>
+      </div>
+      <div id="tree-summary" class="subtitle"></div>
+      <div id="tree-container">
+        <svg id="tree-svg"></svg>
+      </div>
+      <div id="list-container"></div>
+    </section>
+
+    <aside class="panel">
+      <strong>Fiche formation &amp; débouchés</strong>
+      <div id="detail-panel" class="detail-box">
+        Cliquez sur un nœud de l'arbre pour consulter le détail de la filière, l'établissement, les métiers envisagés ou ajouter à vos vœux.
+      </div>
+
+      <div class="voeux-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>⭐ Mes Vœux (<span id="voeux-count">0</span>)</strong>
+          <button id="clear-voeux-btn" style="padding:3px 8px;font-size:0.75rem;">Vider</button>
+        </div>
+        <div id="voeux-list">Aucun vœu enregistré.</div>
+      </div>
+    </aside>
+  </main>
+
+  <footer>
+    <div>
+      Source : <a href="https://data.enseignementsup-recherche.gouv.fr/explore/assets/fr-esr-cartographie_formations_parcoursup/" target="_blank" rel="noopener">Ministère de l'Enseignement supérieur et de la Recherche</a> · Licence Ouverte / Open Licence v2.0 (Etalab)
+    </div>
+    <div>Version : <strong>v1.4.5</strong></div>
+  </footer>
+
+  <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <strong id="modal-title">Fenêtre</strong>
+        <button id="modal-close-btn">✕ Fermer</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script>
+    const APP_VERSION = "v1.4.5";
+    const APP_VERSION_SUFFIX = "-v1.4.5";
+    const API_ENDPOINT = "https://data.enseignementsup-recherche.gouv.fr/api/explore/v2.1/catalog/datasets/fr-esr-cartographie_formations_parcoursup/records";
+    const STORAGE_VOEUX_KEY = "arbrepostbac_voeux" + APP_VERSION_SUFFIX;
+
+    const FALLBACK_FORMATIONS = [
+      {
+        id: "tcom-1",
+        type: "École d'ingénieurs",
+        nom: "Ingénieur Télécommunications & Réseaux (Télécom SudParis)",
+        etablissement: "Institut Mines-Télécom",
+        region: "Île-de-France",
+        specs: ["maths-pc", "maths-nsi"],
+        metiers: ["Ingénieur télécoms", "Architecte réseaux & cybersécurité", "Ingénieur IoT / 5G"]
+      },
+      {
+        id: "tcom-2",
+        type: "École d'ingénieurs",
+        nom: "Cycle Ingénieur Télécommunications & Systèmes Embarqués",
+        etablissement: "INSA Lyon",
+        region: "Auvergne-Rhône-Alpes",
+        specs: ["maths-pc", "maths-nsi"],
+        metiers: ["Ingénieur systèmes embarqués", "Ingénieur communications numériques"]
+      },
+      {
+        id: "but-rt-1",
+        type: "BUT",
+        nom: "BUT Réseaux et Télécommunications",
+        etablissement: "IUT Nice Côte d'Azur",
+        region: "Provence-Alpes-Côte d'Azur",
+        specs: ["maths-nsi", "maths-pc"],
+        metiers: ["Administrateur réseaux", "Technicien télécoms & sécurité"]
+      },
+      {
+        id: "lic-info-1",
+        type: "Licence",
+        nom: "Licence Informatique",
+        etablissement: "Université Côte d'Azur",
+        region: "Provence-Alpes-Côte d'Azur",
+        specs: ["maths-nsi", "maths-pc"],
+        metiers: ["Développeur logiciel", "Data analyst"]
+      },
+      {
+        id: "lic-droit-1",
+        type: "Licence",
+        nom: "Licence Droit",
+        etablissement: "Université Paris-Panthéon-Assas",
+        region: "Île-de-France",
+        specs: ["hggsp-ses"],
+        metiers: ["Juriste", "Avocat", "Magistrat"]
+      },
+      {
+        id: "pass-1",
+        type: "PASS / LAS",
+        nom: "Parcours Accès Spécifique Santé (PASS)",
+        etablissement: "Université de Bordeaux",
+        region: "Nouvelle-Aquitaine",
+        specs: ["svt-pc", "maths-pc"],
+        metiers: ["Médecin", "Pharmacien", "Chirurgien-dentiste"]
+      }
+    ];
+
+    const state = {
+      devEnabled: false,
+      logs: [],
+      apiCalls: 0,
+      apiSuccesses: 0,
+      zeroExpansionFixes: 0,
+      formations: FALLBACK_FORMATIONS.slice(),
+      sourceMode: "Secours local",
+      rootData: null,
+      selectedNode: null,
+      viewMode: "tree",
+      voeux: loadVoeux(),
+      zoomBehavior: null,
+      currentTransform: d3.zoomIdentity
+    };
+
+    function logEvent(level, message, meta = null) {
+      state.logs.push({
+        time: new Date().toISOString(),
+        level,
+        message,
+        meta
+      });
+      const statusEl = document.getElementById("dev-status");
+      if (statusEl) {
+        statusEl.textContent = `[${level}] ${message}`;
+      }
+    }
+
+    window.__appendRuntimeErrorToLogs = function (kind, detail) {
+      state.logs.push({
+        time: new Date().toISOString(),
+        level: "ERROR",
+        message: `[${kind}] ${detail.message || "Erreur inconnue"}`,
+        meta: detail
+      });
+      const devBar = document.getElementById("dev-bar");
+      if (devBar) devBar.classList.add("visible");
+      const statusEl = document.getElementById("dev-status");
+      if (statusEl) statusEl.textContent = `[ERROR] ${detail.message || kind}`;
+    };
+
+    function normalizeText(str = "") {
+      return String(str)
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[̀-ͯ]/g, "")
+        .trim();
+    }
+
+    function tokenizeQuery(query = "") {
+      return normalizeText(query)
+        .split(/\s+/)
+        .filter(Boolean);
+    }
+
+    function inferSpecsFromText(text = "") {
+      const n = normalizeText(text);
+      const specs = [];
+      if (n.includes("ingenieur") || n.includes("telecom") || n.includes("physique") || n.includes("but")) {
+        specs.push("maths-pc");
+      }
+      if (n.includes("informatique") || n.includes("reseaux") || n.includes("numerique") || n.includes("telecom")) {
+        specs.push("maths-nsi");
+      }
+      if (n.includes("sante") || n.includes("medecine") || n.includes("pass") || n.includes("biologie")) {
+        specs.push("svt-pc");
+      }
+      if (n.includes("droit") || n.includes("economie") || n.includes("gestion") || n.includes("commerce")) {
+        specs.push("hggsp-ses");
+      }
+      return specs.length ? specs : ["maths-pc"];
+    }
+
+    function inferMetiersFromFormation(nom = "", type = "") {
+      const n = normalizeText(`${nom} ${type}`);
+      if (n.includes("telecom") || n.includes("reseau")) {
+        return ["Ingénieur télécoms & réseaux", "Architecte infrastructures / 5G"];
+      }
+      if (n.includes("informatique")) {
+        return ["Ingénieur logiciel", "Développeur / Data engineer"];
+      }
+      if (n.includes("droit")) {
+        return ["Juriste", "Avocat", "Chargé de conformité"];
+      }
+      if (n.includes("sante") || n.includes("pass")) {
+        return ["Médecin", "Pharmacien", "Professionnel de santé"];
+      }
+      return ["Spécialiste du domaine", "Cadre / Chef de projet"];
+    }
+
+    function extractFieldValue(val, fallback = "") {
+      if (Array.isArray(val)) return val.filter(Boolean).join(", ") || fallback;
+      if (val && typeof val === "object") return val.nom || val.libelle || val.name || fallback;
+      return val ? String(val) : fallback;
+    }
+
+    function normalizeApiRecord(rec, idx) {
+      const f = rec && typeof rec === "object" ? rec : {};
+      const nom = extractFieldValue(
+        f.nm || f.lib_for_voeux_acc || f.form_lib_voeux || f.fil_lib_voeux_acc,
+        `Formation ${idx + 1}`
+      );
+      const type = extractFieldValue(
+        f.fl || f.fil_lib_voeux_acc || f.select_form,
+        "Formation Post-Bac"
+      );
+      const etablissement = extractFieldValue(
+        f.etab_nom || f.g_ea_lib_vx,
+        "Établissement d'enseignement supérieur"
+      );
+      const region = extractFieldValue(
+        f.region_nom || f.dep_lib,
+        "France"
+      );
+      const rawId = extractFieldValue(f.cod_aff_form || f.cod_uai, "");
+      return {
+        id: rawId || `api-${idx}-${normalizeText(nom).slice(0, 12)}`,
+        type,
+        nom,
+        etablissement,
+        region,
+        specs: inferSpecsFromText(`${nom} ${type}`),
+        metiers: inferMetiersFromFormation(nom, type)
+      };
+    }
+
+    async function fetchFormationsFromApi(query = "") {
+      state.apiCalls += 1;
+      const tokens = tokenizeQuery(query);
+      const whereClause = tokens.length
+        ? encodeURIComponent(tokens.map((t) => `search(*, "${t.replace(/"/g, "")}")`).join(" AND "))
+        : "";
+      const url = `${API_ENDPOINT}?limit=40${whereClause ? `&where=${whereClause}` : ""}`;
+      logEvent("API", "Requête API Parcoursup", { url, query });
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(timer);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const records = Array.isArray(json.results) ? json.results : [];
+        if (records.length > 0) {
+          state.apiSuccesses += 1;
+          state.sourceMode = "API MESR live";
+          return records.map(normalizeApiRecord);
+        }
+        throw new Error("Aucun résultat API");
+      } catch (err) {
+        clearTimeout(timer);
+        state.sourceMode = "Secours local";
+        logEvent("WARN", "Repli sur les données locales", { reason: err.message });
+        return FALLBACK_FORMATIONS.slice();
+      }
+    }
+
+    function filterFormations(sourceList, query = "", spec = "") {
+      if (!Array.isArray(sourceList)) {
+        spec = query || "";
+        query = sourceList || "";
+        sourceList = state.formations || FALLBACK_FORMATIONS;
+      }
+      const tokens = tokenizeQuery(query);
+      return sourceList.filter((item) => {
+        const matchesSpec = !spec || (Array.isArray(item.specs) && item.specs.includes(spec));
+        if (!matchesSpec) return false;
+        if (tokens.length === 0) return true;
+        const haystack = normalizeText(
+          `${item.nom} ${item.type} ${item.etablissement} ${item.region} ${(item.metiers || []).join(" ")}`
+        );
+        return tokens.every((tok) => haystack.includes(tok));
+      });
+    }
+
+    function buildTreeData(sourceList, query = "", spec = "", groupMode = "type-region") {
+      const filtered = filterFormations(sourceList, query, spec);
+      const grouped = new Map();
+
+      for (const item of filtered) {
+        const primaryKey = groupMode === "region-type"
+          ? (item.region || "France")
+          : groupMode === "spec-metier"
+            ? ((item.specs && item.specs[0]) || "Autres spécialités")
+            : (item.type || "Formation");
+
+        if (!grouped.has(primaryKey)) grouped.set(primaryKey, []);
+        grouped.get(primaryKey).push(item);
+      }
+
+      const children = [];
+      for (const [groupName, items] of grouped.entries()) {
+        const leafNodes = items.map((item) => ({
+          id: `parcours-${item.id}`,
+          name: item.nom,
+          nodeType: "parcours",
+          count: 0,
+          canExpand: false,
+          children: [],
+          data: item
+        }));
+
+        children.push({
+          id: `filiere-${groupName}`,
+          name: groupName,
+          nodeType: "filiere",
+          count: leafNodes.length,
+          canExpand: leafNodes.length > 0,
+          children: leafNodes,
+          _children: null
+        });
+      }
+
+      return {
+        id: "root-france",
+        name: "Formations Post-Bac (France)",
+        nodeType: "root",
+        count: filtered.length,
+        canExpand: children.length > 0,
+        children,
+        _children: null
+      };
+    }
+
+    function loadVoeux() {
+      try {
+        const raw = localStorage.getItem(STORAGE_VOEUX_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    }
+
+    function saveVoeux() {
+      try {
+        localStorage.setItem(STORAGE_VOEUX_KEY, JSON.stringify(state.voeux));
+      } catch (e) {
+        logEvent("WARN", "Sauvegarde vœux impossible", { error: e.message });
+      }
+      renderVoeux();
+    }
+
+    function toggleVoeu(item) {
+      const exists = state.voeux.some((v) => v.id === item.id);
+      if (exists) {
+        state.voeux = state.voeux.filter((v) => v.id !== item.id);
+        logEvent("INFO", "Vœu retiré", { id: item.id, nom: item.nom });
+      } else {
+        state.voeux.push(item);
+        logEvent("INFO", "Vœu ajouté", { id: item.id, nom: item.nom });
+      }
+      saveVoeux();
+      if (state.selectedNode && state.selectedNode.data && state.selectedNode.data.id === item.id) {
+        renderDetailPanel(state.selectedNode);
+      }
+    }
+
+    function renderVoeux() {
+      document.getElementById("voeux-count").textContent = String(state.voeux.length);
+      const container = document.getElementById("voeux-list");
+      if (!state.voeux.length) {
+        container.textContent = "Aucun vœu enregistré.";
+        return;
+      }
+      container.innerHTML = state.voeux.map((v) => `
+        <div class="voeu-item">
+          <div>
+            <strong>${v.nom}</strong><br />
+            <span class="subtitle">${v.etablissement} · ${v.region}</span>
+          </div>
+          <button data-remove-voeu="${v.id}" style="padding:3px 7px;font-size:0.75rem;">✕</button>
+        </div>
+      `).join("");
+
+      container.querySelectorAll("[data-remove-voeu]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const target = state.voeux.find((x) => x.id === btn.dataset.removeVoeu);
+          if (target) toggleVoeu(target);
+        });
+      });
+    }
+
+    function renderDetailPanel(nodeData) {
+      const panel = document.getElementById("detail-panel");
+      if (!nodeData) {
+        panel.innerHTML = "Cliquez sur un nœud de l'arbre pour consulter les détails.";
+        return;
+      }
+      if (nodeData.nodeType === "parcours" && nodeData.data) {
+        const d = nodeData.data;
+        const isSaved = state.voeux.some((v) => v.id === d.id);
+        panel.innerHTML = `
+          <div><span class="tag">${d.type}</span><span class="tag">${d.region}</span></div>
+          <h3 style="margin:6px 0 4px;font-size:1rem;">${d.nom}</h3>
+          <div><strong>Établissement :</strong> ${d.etablissement}</div>
+          <div style="margin-top:8px;"><strong>Métiers envisagés :</strong></div>
+          <ul style="margin:4px 0 8px 18px;padding:0;">
+            ${(d.metiers || []).map((m) => `<li>${m}</li>`).join("")}
+          </ul>
+          <button id="toggle-voeu-btn" class="${isSaved ? "" : "primary"}">
+            ${isSaved ? "★ Retirer des vœux" : "☆ Ajouter à mes vœux"}
+          </button>
+        `;
+        document.getElementById("toggle-voeu-btn").addEventListener("click", () => toggleVoeu(d));
+      } else {
+        panel.innerHTML = `
+          <div><span class="tag">${nodeData.nodeType}</span></div>
+          <h3 style="margin:6px 0 4px;font-size:1rem;">${nodeData.name}</h3>
+          <div><strong>Nombre de formations :</strong> ${nodeData.count}</div>
+          <div><strong>Extensible :</strong> ${nodeData.canExpand ? "Oui" : "Non"}</div>
+        `;
+      }
+    }
+
+    function handleNodeToggle(d) {
+      const nd = d.data;
+      state.selectedNode = nd;
+      renderDetailPanel(nd);
+
+      if (nd.nodeType === "parcours" || nd.canExpand === false) {
+        nd.count = 0;
+        nd.canExpand = false;
+        nd.children = [];
+        nd._children = null;
+        logEvent("INFO", "Nœud parcours terminal (compteur 0, sans bouton +)", { id: nd.id, name: nd.name });
+        renderTree();
+        return;
+      }
+
+      if (nd.children && nd.children.length > 0) {
+        nd._children = nd.children;
+        nd.children = null;
+        logEvent("INFO", "Branche repliée", { id: nd.id, name: nd.name });
+        renderTree();
+        return;
+      }
+
+      const nextChildren = Array.isArray(nd._children) ? nd._children : (Array.isArray(nd.children) ? nd.children : []);
+      if (!nextChildren || nextChildren.length === 0) {
+        nd.count = 0;
+        nd.canExpand = false;
+        nd.children = [];
+        nd._children = null;
+        state.zeroExpansionFixes += 1;
+        logEvent("WARN", "Expansion à 0 résultat : compteur corrigé à 0 et '+' retiré", { id: nd.id, name: nd.name });
+        alert("Aucune extension disponible (0 élément trouvé). Le compteur de cette branche a été mis à 0.");
+        renderTree();
+        return;
+      }
+
+      nd.children = nextChildren;
+      nd._children = null;
+      nd.count = nextChildren.length;
+      logEvent("INFO", "Branche dépliée", { id: nd.id, name: nd.name, count: nd.count });
+      renderTree();
+    }
+
+    function applyTransformToGroup(g, t) {
+      g.attr("transform", `translate(${110 + t.x}, ${30 + t.y}) scale(${t.k})`);
+    }
+
+    function centerTreeView() {
+      const svg = d3.select("#tree-svg");
+      state.currentTransform = d3.zoomIdentity;
+      if (state.zoomBehavior) {
+        svg.transition().duration(200).call(state.zoomBehavior.transform, d3.zoomIdentity);
+      } else if (state.svgRootGroup) {
+        applyTransformToGroup(state.svgRootGroup, d3.zoomIdentity);
+      }
+      logEvent("INFO", "Vue arborescence recentrée");
+    }
+
+    function renderTree() {
+      const container = document.getElementById("tree-container");
+      const svgEl = document.getElementById("tree-svg");
+      if (!window.d3) {
+        logEvent("WARN", "D3 CDN indisponible, bascule automatique sur la vue Liste");
+        document.getElementById("data-source-badge").textContent = state.sourceMode + " (sans CDN D3)";
+        document.getElementById("tree-summary").textContent =
+          `Total formations : ${state.rootData.count} · Mode hors-ligne · ${APP_VERSION}`;
+        setViewMode("list");
+        return;
+      }
+      const svg = d3.select(svgEl);
+      svg.selectAll("*").remove();
+
+      if (!state.rootData) return;
+
+      const width = Math.max(container.clientWidth || 700, 420);
+      const height = Math.max(container.clientHeight || 520, 420);
+      const nodeCount = Math.max(1, state.rootData.count || 6);
+      const layoutHeight = Math.max(height - 60, nodeCount * 36);
+
+      const root = d3.hierarchy(state.rootData, (d) => d.children);
+      const treeLayout = d3.tree().size([layoutHeight, Math.max(width - 280, 260)]);
+      treeLayout(root);
+
+      const g = svg.append("g");
+      state.svgRootGroup = g;
+      applyTransformToGroup(g, state.currentTransform);
+
+      const zoom = d3.zoom()
+        .scaleExtent([0.35, 3])
+        .filter((event) => {
+          if (event.type === "dblclick") return false;
+          return true;
+        })
+        .on("zoom", (event) => {
+          state.currentTransform = event.transform;
+          applyTransformToGroup(g, event.transform);
+        });
+      state.zoomBehavior = zoom;
+      svg.call(zoom).call(zoom.transform, state.currentTransform);
+
+      g.selectAll(".link")
+        .data(root.links())
+        .join("path")
+        .attr("class", "link")
+        .attr("d", d3.linkHorizontal().x((d) => d.y).y((d) => d.x));
+
+      const node = g.selectAll(".node")
+        .data(root.descendants())
+        .join("g")
+        .attr("class", "node")
+        .attr("transform", (d) => `translate(${d.y},${d.x})`);
+
+      node.append("circle")
+        .attr("class", "node-dot")
+        .attr("r", 6)
+        .attr("fill", (d) => d.data.nodeType === "parcours" ? "#18753c" : "#ffffff")
+        .style("cursor", "pointer")
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          state.selectedNode = d.data;
+          renderDetailPanel(d.data);
+        });
+
+      const showToggle = (d) => {
+        if (d.data.nodeType === "parcours") return false;
+        if (d.data.canExpand === false) return false;
+        const hasVisibleOrCached = (Array.isArray(d.data.children) && d.data.children.length > 0) ||
+          (Array.isArray(d.data._children) && d.data._children.length > 0);
+        return hasVisibleOrCached || (d.data.count > 0);
+      };
+
+      const toggleGroup = node.filter(showToggle)
+        .append("g")
+        .attr("class", "toggle-badge")
+        .attr("transform", "translate(0, -14)")
+        .style("cursor", "pointer")
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          handleNodeToggle(d);
+        });
+
+      toggleGroup.append("circle")
+        .attr("class", "toggle-circle")
+        .attr("r", 8);
+
+      toggleGroup.append("text")
+        .attr("class", "toggle-text")
+        .text((d) => (Array.isArray(d.data.children) && d.data.children.length > 0) ? "−" : "+");
+
+      node.append("text")
+        .attr("dy", "0.35em")
+        .attr("x", 12)
+        .style("cursor", "pointer")
+        .text((d) => {
+          if (d.data.nodeType === "parcours") {
+            return `${d.data.name} (0)`;
+          }
+          return `${d.data.name} (${d.data.count ?? 0})`;
+        })
+        .on("click", (event, d) => {
+          event.stopPropagation();
+          state.selectedNode = d.data;
+          renderDetailPanel(d.data);
+        });
+
+      document.getElementById("data-source-badge").textContent = state.sourceMode;
+      document.getElementById("tree-summary").textContent =
+        `Total formations : ${state.rootData.count} · Source : ${state.sourceMode} · ${APP_VERSION}`;
+      renderListView();
+    }
+
+    function renderListView() {
+      const query = document.getElementById("search-input").value;
+      const spec = document.getElementById("spec-filter").value;
+      const items = filterFormations(state.formations, query, spec);
+      const container = document.getElementById("list-container");
+      if (!items.length) {
+        container.innerHTML = "<p>Aucune formation trouvée.</p>";
+        return;
+      }
+      container.innerHTML = items.map((f) => `
+        <div style="border-bottom:1px solid #eee;padding:8px 0;">
+          <strong>${f.nom}</strong> <span class="tag">${f.type}</span><br />
+          <span class="subtitle">${f.etablissement} · ${f.region} · Métiers : ${(f.metiers || []).join(", ")}</span>
+        </div>
+      `).join("");
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      const isTree = mode === "tree";
+      document.getElementById("tree-container").style.display = isTree ? "block" : "none";
+      document.getElementById("list-container").style.display = isTree ? "none" : "block";
+      document.getElementById("view-tree-btn").classList.toggle("active", isTree);
+      document.getElementById("view-list-btn").classList.toggle("active", !isTree);
+      logEvent("INFO", `Changement de vue : ${mode}`);
+    }
+
+    function exportJson() {
+      const payload = {
+        version: APP_VERSION,
+        source: state.sourceMode,
+        licence: "Licence Ouverte / Open Licence v2.0 (Etalab)",
+        exportedAt: new Date().toISOString(),
+        tree: state.rootData,
+        voeux: state.voeux
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `arbre-postbac${APP_VERSION_SUFFIX}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      logEvent("INFO", "Export JSON généré", { filename: a.download });
+    }
+
+    function exportPng() {
+      const svgEl = document.getElementById("tree-svg");
+      const serializer = new XMLSerializer();
+      const source = serializer.serializeToString(svgEl);
+      const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = svgEl.clientWidth || 800;
+        canvas.height = svgEl.clientHeight || 500;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) return;
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement("a");
+          a.href = pngUrl;
+          a.download = `arbre-postbac${APP_VERSION_SUFFIX}.png`;
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+          logEvent("INFO", "Export PNG généré", { filename: a.download });
+        });
+      };
+      img.src = url;
+    }
+
+    function openModal(title, htmlContent) {
+      document.getElementById("modal-title").textContent = title;
+      document.getElementById("modal-body").innerHTML = htmlContent;
+      document.getElementById("modal-backdrop").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("modal-backdrop").classList.remove("open");
+    }
+
+    function runUnitTests() {
+      const results = [];
+
+      // 1. Recherche insensible aux accents & casse
+      const telecomResults = filterFormations(FALLBACK_FORMATIONS, "Ingenieur telecom", "");
+      results.push({
+        name: "Recherche 'Ingenieur telecom' (sans accent / casse)",
+        passed: telecomResults.length >= 1,
+        detail: `Trouvé: ${telecomResults.length}`
+      });
+
+      // 2. Filtrage multi-mots ET combiné avec spécialité Terminale
+      const multiSpecResults = filterFormations(FALLBACK_FORMATIONS, "reseaux nice", "maths-nsi");
+      results.push({
+        name: "Filtre multi-mots + spécialité Terminale cohérent",
+        passed: multiSpecResults.length === 1 && multiSpecResults[0].id === "but-rt-1",
+        detail: `IDs: ${multiSpecResults.map((x) => x.id).join(", ") || "aucun"}`
+      });
+
+      // 3. Normalisation des champs API (chaînes, tableaux, objets)
+      const normRec = normalizeApiRecord({
+        nm: ["Master Ingénierie"],
+        fl: { nom: "Master" },
+        etab_nom: "Université Test",
+        region_nom: "PACA"
+      }, 99);
+      results.push({
+        name: "Normalisation API gère tableaux et objets sans crash",
+        passed: normRec.nom === "Master Ingénierie" && normRec.type === "Master" && Array.isArray(normRec.metiers),
+        detail: `nom=${normRec.nom}, type=${normRec.type}`
+      });
+
+      // 4. Modes de regroupement de l'arbre (type-region, region-type, spec-metier)
+      const treeByType = buildTreeData(FALLBACK_FORMATIONS, "", "", "type-region");
+      const treeByRegion = buildTreeData(FALLBACK_FORMATIONS, "", "", "region-type");
+      const treeBySpec = buildTreeData(FALLBACK_FORMATIONS, "", "", "spec-metier");
+      results.push({
+        name: "Cohérence des totaux entre modes de regroupement",
+        passed: treeByType.count === FALLBACK_FORMATIONS.length &&
+                treeByRegion.count === treeByType.count &&
+                treeBySpec.count === treeByType.count &&
+                treeByRegion.children.some((c) => c.name === "Île-de-France"),
+        detail: `total=${treeByType.count}, branches région=${treeByRegion.children.length}`
+      });
+
+      // 5. Nœud parcours terminal => count === 0 et canExpand === false
+      const firstFiliere = treeByType.children[0];
+      const firstParcours = firstFiliere && firstFiliere.children[0];
+      results.push({
+        name: "Nœud parcours terminal affiche count=0 et canExpand=false",
+        passed: Boolean(firstParcours) && firstParcours.nodeType === "parcours" && firstParcours.count === 0 && firstParcours.canExpand === false,
+        detail: firstParcours ? `count=${firstParcours.count}, canExpand=${firstParcours.canExpand}` : "Aucun"
+      });
+
+      // 6. Correction à 0 quand expansion vide
+      const prevFixes = state.zeroExpansionFixes;
+      const emptyNode = {
+        id: "empty-test",
+        name: "Branche vide test",
+        nodeType: "filiere",
+        count: 7,
+        canExpand: true,
+        children: null,
+        _children: []
+      };
+      const origAlert = window.alert;
+      window.alert = () => {};
+      handleNodeToggle({ data: emptyNode });
+      window.alert = origAlert;
+      results.push({
+        name: "Expansion vide corrige count=0 et canExpand=false",
+        passed: emptyNode.count === 0 && emptyNode.canExpand === false && state.zeroExpansionFixes > prevFixes,
+        detail: `count=${emptyNode.count}, canExpand=${emptyNode.canExpand}`
+      });
+
+      // 7. Repli puis redéploiement d'une branche non vide
+      const branchCopy = JSON.parse(JSON.stringify(treeByType.children[0]));
+      const initialLen = branchCopy.children.length;
+      const origRender = renderTree;
+      renderTree = () => {};
+      handleNodeToggle({ data: branchCopy });
+      const collapsedOk = branchCopy.children === null && Array.isArray(branchCopy._children) && branchCopy._children.length === initialLen;
+      handleNodeToggle({ data: branchCopy });
+      const expandedOk = Array.isArray(branchCopy.children) && branchCopy.children.length === initialLen && branchCopy.count === initialLen;
+      renderTree = origRender;
+      results.push({
+        name: "Repli et redéploiement préservent les enfants et count",
+        passed: collapsedOk && expandedOk && initialLen > 0,
+        detail: `enfants=${initialLen}, count=${branchCopy.count}`
+      });
+
+      // 8. Gestion des vœux (ajout + retrait cohérents)
+      const prevVoeux = state.voeux.slice();
+      const testItem = FALLBACK_FORMATIONS[0];
+      state.voeux = state.voeux.filter((v) => v.id !== testItem.id);
+      toggleVoeu(testItem);
+      const addedOk = state.voeux.some((v) => v.id === testItem.id);
+      toggleVoeu(testItem);
+      const removedOk = !state.voeux.some((v) => v.id === testItem.id);
+      state.voeux = prevVoeux;
+      saveVoeux();
+      results.push({
+        name: "Ajout et retrait de vœux cohérents avec l'état",
+        passed: addedOk && removedOk,
+        detail: `ajout=${addedOk}, retrait=${removedOk}`
+      });
+
+      // 9. Bascule vue Arbre / Liste et recentrage
+      const prevView = state.viewMode;
+      setViewMode("list");
+      const listVisible = document.getElementById("list-container").style.display === "block";
+      setViewMode("tree");
+      const treeVisible = document.getElementById("tree-container").style.display === "block";
+      centerTreeView();
+      const transformReset = state.currentTransform && state.currentTransform.k === 1;
+      setViewMode(prevView);
+      results.push({
+        name: "Bascule Arbre/Liste et recentrage zoom fonctionnels",
+        passed: listVisible && treeVisible && transformReset,
+        detail: `liste=${listVisible}, arbre=${treeVisible}, k=${state.currentTransform.k}`
+      });
+
+      // 10. Capture d'erreur dans state.logs (visibilité dans Logs)
+      const logsBeforeErr = state.logs.length;
+      window.__appendRuntimeErrorToLogs("test-check", { message: "Erreur simulée de vérification" });
+      const lastLog = state.logs[state.logs.length - 1];
+      const errLogged = state.logs.length === logsBeforeErr + 1 && lastLog.level === "ERROR";
+      results.push({
+        name: "Erreurs runtime enregistrées dans state.logs (vue Logs)",
+        passed: errLogged,
+        detail: `level=${lastLog && lastLog.level}, totalLogs=${state.logs.length}`
+      });
+
+      // 11. Suffixe de version et mention Licence Ouverte v2.0
+      const hasVersion = document.title.includes(APP_VERSION_SUFFIX) && document.getElementById("app-title").textContent.includes(APP_VERSION_SUFFIX);
+      const hasLicence = document.body.textContent.includes("Licence Ouverte") && document.body.textContent.includes("Etalab");
+      results.push({
+        name: "Suffixe version v1.4.5 et mentions Etalab présents",
+        passed: hasVersion && hasLicence,
+        detail: `version=${hasVersion}, licence=${hasLicence}`
+      });
+
+      const passedCount = results.filter((r) => r.passed).length;
+      const html = `
+        <p><strong>${passedCount} / ${results.length}</strong> tests unitaires réussis (${APP_VERSION}) :</p>
+        <ul>
+          ${results.map((r) => `
+            <li>
+              <span class="${r.passed ? "test-pass" : "test-fail"}">${r.passed ? "PASS" : "FAIL"}</span>
+              — ${r.name} <em>(${r.detail})</em>
+            </li>
+          `).join("")}
+        </ul>
+      `;
+      logEvent("TEST", `Tests unitaires exécutés : ${passedCount}/${results.length} PASS`, { passedCount, total: results.length });
+      openModal(`🧪 Unit Tests (${passedCount}/${results.length} · ${APP_VERSION})`, html);
+    }
+
+    function showStats() {
+      const html = `
+        <ul>
+          <li><strong>Version :</strong> ${APP_VERSION}</li>
+          <li><strong>Mode source :</strong> ${state.sourceMode}</li>
+          <li><strong>Appels API :</strong> ${state.apiCalls} (succès : ${state.apiSuccesses})</li>
+          <li><strong>Corrections expansion à 0 :</strong> ${state.zeroExpansionFixes}</li>
+          <li><strong>Vœux enregistrés :</strong> ${state.voeux.length}</li>
+          <li><strong>Nombre de logs :</strong> ${state.logs.length}</li>
+        </ul>
+      `;
+      openModal(`📊 Statistiques (${APP_VERSION})`, html);
+    }
+
+    function showLogsFullScreen() {
+      const text = state.logs.length
+        ? state.logs.map((l) => `[${l.time}] [${l.level}] ${l.message}${l.meta ? " | " + JSON.stringify(l.meta) : ""}`).join("\n")
+        : "Aucun log enregistré pour le moment.";
+      openModal(`📜 Logs (${APP_VERSION})`, `<pre class="log-view">${text}</pre>`);
+    }
+
+    async function applyFiltersAndRender(useApi = true) {
+      const query = document.getElementById("search-input").value;
+      const spec = document.getElementById("spec-filter").value;
+      const groupMode = document.getElementById("group-mode").value;
+
+      if (useApi) {
+        state.formations = await fetchFormationsFromApi(query);
+      }
+      state.rootData = buildTreeData(state.formations, query, spec, groupMode);
+      logEvent("INFO", "Arbre mis à jour", { query, spec, groupMode, total: state.rootData.count });
+      renderTree();
+    }
+
+    document.getElementById("search-btn").addEventListener("click", () => applyFiltersAndRender(true));
+    document.getElementById("search-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") applyFiltersAndRender(true);
+    });
+    document.getElementById("spec-filter").addEventListener("change", () => applyFiltersAndRender(false));
+    document.getElementById("group-mode").addEventListener("change", () => applyFiltersAndRender(false));
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      document.getElementById("search-input").value = "";
+      document.getElementById("spec-filter").value = "";
+      document.getElementById("group-mode").value = "type-region";
+      state.formations = FALLBACK_FORMATIONS.slice();
+      state.sourceMode = "Secours local";
+      state.currentTransform = d3.zoomIdentity;
+      applyFiltersAndRender(false);
+    });
+
+    document.getElementById("view-tree-btn").addEventListener("click", () => setViewMode("tree"));
+    document.getElementById("view-list-btn").addEventListener("click", () => setViewMode("list"));
+    document.getElementById("center-tree-btn").addEventListener("click", centerTreeView);
+    document.getElementById("export-json-btn").addEventListener("click", exportJson);
+    document.getElementById("export-png-btn").addEventListener("click", exportPng);
+
+    document.getElementById("clear-voeux-btn").addEventListener("click", () => {
+      state.voeux = [];
+      saveVoeux();
+      logEvent("INFO", "Liste des vœux vidée");
+    });
+
+    document.getElementById("dev-toggle-btn").addEventListener("click", (e) => {
+      state.devEnabled = !state.devEnabled;
+      e.currentTarget.setAttribute("aria-pressed", String(state.devEnabled));
+      e.currentTarget.classList.toggle("active", state.devEnabled);
+      document.getElementById("dev-bar").classList.toggle("visible", state.devEnabled);
+      logEvent("INFO", `Mode Dev ${state.devEnabled ? "activé" : "désactivé"}`);
+    });
+
+    document.getElementById("unit-tests-btn").addEventListener("click", runUnitTests);
+    document.getElementById("stats-btn").addEventListener("click", showStats);
+    document.getElementById("logs-btn").addEventListener("click", showLogsFullScreen);
+    document.getElementById("modal-close-btn").addEventListener("click", closeModal);
+    document.getElementById("modal-backdrop").addEventListener("click", (e) => {
+      if (e.target.id === "modal-backdrop") closeModal();
+    });
+
+    renderVoeux();
+    state.rootData = buildTreeData(state.formations, "", "", "type-region");
+    logEvent("INFO", `Application initialisée (${APP_VERSION})`);
+    if (Array.isArray(window.__BOOT_ERRORS__) && window.__BOOT_ERRORS__.length > 0) {
+      window.__BOOT_ERRORS__.forEach((b) => {
+        state.logs.push({
+          time: b.time || new Date().toISOString(),
+          level: "ERROR",
+          message: `[boot-${b.type}] ${b.detail && b.detail.message ? b.detail.message : "Erreur au chargement"}`,
+          meta: b.detail || null
+        });
+      });
+    }
+    renderTree();
+  </script>
+</body>
+</html>
