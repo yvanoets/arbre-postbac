@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ArbrePostBac France - v1.4.3</title>
+  <title>ArbrePostBac France - v1.4.5</title>
   <meta name="theme-color" content="#000091" />
   <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
   <style>
@@ -246,13 +246,45 @@
       gap: 10px;
     }
   </style>
+  <script>
+    window.__BOOT_ERRORS__ = [];
+    window.addEventListener("error", function (ev) {
+      var detail = {
+        message: (ev && ev.message) || "Erreur JS",
+        filename: (ev && ev.filename) || "",
+        lineno: (ev && ev.lineno) || 0,
+        colno: (ev && ev.colno) || 0,
+        stack: (ev && ev.error && ev.error.stack) || ""
+      };
+      window.__BOOT_ERRORS__.push({ type: "error", detail: detail, time: new Date().toISOString() });
+      if (typeof window.__appendRuntimeErrorToLogs === "function") {
+        window.__appendRuntimeErrorToLogs("error", detail);
+      } else {
+        var devBar = document.getElementById("dev-bar");
+        if (devBar) devBar.classList.add("visible");
+        var st = document.getElementById("dev-status");
+        if (st) st.textContent = "[ERR] " + detail.message;
+      }
+    });
+    window.addEventListener("unhandledrejection", function (ev) {
+      var reason = ev && ev.reason;
+      var detail = {
+        message: reason && reason.message ? reason.message : String(reason || "Promesse rejetée"),
+        stack: reason && reason.stack ? reason.stack : ""
+      };
+      window.__BOOT_ERRORS__.push({ type: "unhandledrejection", detail: detail, time: new Date().toISOString() });
+      if (typeof window.__appendRuntimeErrorToLogs === "function") {
+        window.__appendRuntimeErrorToLogs("unhandledrejection", detail);
+      }
+    });
+  </script>
 </head>
 <body>
   <header>
     <div class="brand">
-      <div class="brand-badge">MESR · v1.4.3</div>
+      <div class="brand-badge">MESR · v1.4.5</div>
       <div>
-        <h1 id="app-title">ArbrePostBac France - v1.4.3</h1>
+        <h1 id="app-title">ArbrePostBac France - v1.4.5</h1>
         <div class="subtitle">Cartographie Parcoursup, spécialités Terminale, métiers &amp; vœux</div>
       </div>
     </div>
@@ -277,7 +309,7 @@
   </header>
 
   <div id="dev-bar" class="dev-bar">
-    <strong>Mode Dev v1.4.3</strong>
+    <strong>Mode Dev v1.4.5</strong>
     <button id="unit-tests-btn">🧪 Unit Tests</button>
     <button id="stats-btn">📊 Stats</button>
     <button id="logs-btn">📜 Logs</button>
@@ -326,7 +358,7 @@
     <div>
       Source : <a href="https://data.enseignementsup-recherche.gouv.fr/explore/assets/fr-esr-cartographie_formations_parcoursup/" target="_blank" rel="noopener">Ministère de l'Enseignement supérieur et de la Recherche</a> · Licence Ouverte / Open Licence v2.0 (Etalab)
     </div>
-    <div>Version : <strong>v1.4.3</strong></div>
+    <div>Version : <strong>v1.4.5</strong></div>
   </footer>
 
   <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true">
@@ -340,8 +372,8 @@
   </div>
 
   <script>
-    const APP_VERSION = "v1.4.3";
-    const APP_VERSION_SUFFIX = "-v1.4.3";
+    const APP_VERSION = "v1.4.5";
+    const APP_VERSION_SUFFIX = "-v1.4.5";
     const API_ENDPOINT = "https://data.enseignementsup-recherche.gouv.fr/api/explore/v2.1/catalog/datasets/fr-esr-cartographie_formations_parcoursup/records";
     const STORAGE_VOEUX_KEY = "arbrepostbac_voeux" + APP_VERSION_SUFFIX;
 
@@ -430,6 +462,19 @@
         statusEl.textContent = `[${level}] ${message}`;
       }
     }
+
+    window.__appendRuntimeErrorToLogs = function (kind, detail) {
+      state.logs.push({
+        time: new Date().toISOString(),
+        level: "ERROR",
+        message: `[${kind}] ${detail.message || "Erreur inconnue"}`,
+        meta: detail
+      });
+      const devBar = document.getElementById("dev-bar");
+      if (devBar) devBar.classList.add("visible");
+      const statusEl = document.getElementById("dev-status");
+      if (statusEl) statusEl.textContent = `[ERROR] ${detail.message || kind}`;
+    };
 
     function normalizeText(str = "") {
       return String(str)
@@ -548,6 +593,11 @@
     }
 
     function filterFormations(sourceList, query = "", spec = "") {
+      if (!Array.isArray(sourceList)) {
+        spec = query || "";
+        query = sourceList || "";
+        sourceList = state.formations || FALLBACK_FORMATIONS;
+      }
       const tokens = tokenizeQuery(query);
       return sourceList.filter((item) => {
         const matchesSpec = !spec || (Array.isArray(item.specs) && item.specs.includes(spec));
@@ -761,6 +811,14 @@
     function renderTree() {
       const container = document.getElementById("tree-container");
       const svgEl = document.getElementById("tree-svg");
+      if (!window.d3) {
+        logEvent("WARN", "D3 CDN indisponible, bascule automatique sur la vue Liste");
+        document.getElementById("data-source-badge").textContent = state.sourceMode + " (sans CDN D3)";
+        document.getElementById("tree-summary").textContent =
+          `Total formations : ${state.rootData.count} · Mode hors-ligne · ${APP_VERSION}`;
+        setViewMode("list");
+        return;
+      }
       const svg = d3.select(svgEl);
       svg.selectAll("*").remove();
 
@@ -952,22 +1010,58 @@
     function runUnitTests() {
       const results = [];
 
+      // 1. Recherche insensible aux accents & casse
       const telecomResults = filterFormations(FALLBACK_FORMATIONS, "Ingenieur telecom", "");
       results.push({
-        name: "Recherche 'Ingenieur telecom' sans accent",
+        name: "Recherche 'Ingenieur telecom' (sans accent / casse)",
         passed: telecomResults.length >= 1,
         detail: `Trouvé: ${telecomResults.length}`
       });
 
-      const tree = buildTreeData(FALLBACK_FORMATIONS, "", "", "type-region");
-      const firstFiliere = tree.children[0];
-      const firstParcours = firstFiliere && firstFiliere.children[0];
+      // 2. Filtrage multi-mots ET combiné avec spécialité Terminale
+      const multiSpecResults = filterFormations(FALLBACK_FORMATIONS, "reseaux nice", "maths-nsi");
       results.push({
-        name: "Nœud parcours affiche count=0 et canExpand=false",
-        passed: Boolean(firstParcours) && firstParcours.nodeType === "parcours" && firstParcours.count === 0 && firstParcours.canExpand === false,
-        detail: firstParcours ? `count=${firstParcours.count}, canExpand=${firstParcours.canExpand}` : "Aucun nœud parcours"
+        name: "Filtre multi-mots + spécialité Terminale cohérent",
+        passed: multiSpecResults.length === 1 && multiSpecResults[0].id === "but-rt-1",
+        detail: `IDs: ${multiSpecResults.map((x) => x.id).join(", ") || "aucun"}`
       });
 
+      // 3. Normalisation des champs API (chaînes, tableaux, objets)
+      const normRec = normalizeApiRecord({
+        nm: ["Master Ingénierie"],
+        fl: { nom: "Master" },
+        etab_nom: "Université Test",
+        region_nom: "PACA"
+      }, 99);
+      results.push({
+        name: "Normalisation API gère tableaux et objets sans crash",
+        passed: normRec.nom === "Master Ingénierie" && normRec.type === "Master" && Array.isArray(normRec.metiers),
+        detail: `nom=${normRec.nom}, type=${normRec.type}`
+      });
+
+      // 4. Modes de regroupement de l'arbre (type-region, region-type, spec-metier)
+      const treeByType = buildTreeData(FALLBACK_FORMATIONS, "", "", "type-region");
+      const treeByRegion = buildTreeData(FALLBACK_FORMATIONS, "", "", "region-type");
+      const treeBySpec = buildTreeData(FALLBACK_FORMATIONS, "", "", "spec-metier");
+      results.push({
+        name: "Cohérence des totaux entre modes de regroupement",
+        passed: treeByType.count === FALLBACK_FORMATIONS.length &&
+                treeByRegion.count === treeByType.count &&
+                treeBySpec.count === treeByType.count &&
+                treeByRegion.children.some((c) => c.name === "Île-de-France"),
+        detail: `total=${treeByType.count}, branches région=${treeByRegion.children.length}`
+      });
+
+      // 5. Nœud parcours terminal => count === 0 et canExpand === false
+      const firstFiliere = treeByType.children[0];
+      const firstParcours = firstFiliere && firstFiliere.children[0];
+      results.push({
+        name: "Nœud parcours terminal affiche count=0 et canExpand=false",
+        passed: Boolean(firstParcours) && firstParcours.nodeType === "parcours" && firstParcours.count === 0 && firstParcours.canExpand === false,
+        detail: firstParcours ? `count=${firstParcours.count}, canExpand=${firstParcours.canExpand}` : "Aucun"
+      });
+
+      // 6. Correction à 0 quand expansion vide
       const prevFixes = state.zeroExpansionFixes;
       const emptyNode = {
         id: "empty-test",
@@ -982,21 +1076,82 @@
       window.alert = () => {};
       handleNodeToggle({ data: emptyNode });
       window.alert = origAlert;
-
       results.push({
-        name: "Expansion à 0 corrige count=0 et canExpand=false",
+        name: "Expansion vide corrige count=0 et canExpand=false",
         passed: emptyNode.count === 0 && emptyNode.canExpand === false && state.zeroExpansionFixes > prevFixes,
-        detail: `count après correction=${emptyNode.count}, canExpand=${emptyNode.canExpand}`
+        detail: `count=${emptyNode.count}, canExpand=${emptyNode.canExpand}`
       });
 
+      // 7. Repli puis redéploiement d'une branche non vide
+      const branchCopy = JSON.parse(JSON.stringify(treeByType.children[0]));
+      const initialLen = branchCopy.children.length;
+      const origRender = renderTree;
+      renderTree = () => {};
+      handleNodeToggle({ data: branchCopy });
+      const collapsedOk = branchCopy.children === null && Array.isArray(branchCopy._children) && branchCopy._children.length === initialLen;
+      handleNodeToggle({ data: branchCopy });
+      const expandedOk = Array.isArray(branchCopy.children) && branchCopy.children.length === initialLen && branchCopy.count === initialLen;
+      renderTree = origRender;
       results.push({
-        name: "Suffixe de version v1.4.3 présent",
-        passed: document.title.includes(APP_VERSION_SUFFIX) && document.getElementById("app-title").textContent.includes(APP_VERSION_SUFFIX),
-        detail: `Titre: ${document.title}`
+        name: "Repli et redéploiement préservent les enfants et count",
+        passed: collapsedOk && expandedOk && initialLen > 0,
+        detail: `enfants=${initialLen}, count=${branchCopy.count}`
       });
 
+      // 8. Gestion des vœux (ajout + retrait cohérents)
+      const prevVoeux = state.voeux.slice();
+      const testItem = FALLBACK_FORMATIONS[0];
+      state.voeux = state.voeux.filter((v) => v.id !== testItem.id);
+      toggleVoeu(testItem);
+      const addedOk = state.voeux.some((v) => v.id === testItem.id);
+      toggleVoeu(testItem);
+      const removedOk = !state.voeux.some((v) => v.id === testItem.id);
+      state.voeux = prevVoeux;
+      saveVoeux();
+      results.push({
+        name: "Ajout et retrait de vœux cohérents avec l'état",
+        passed: addedOk && removedOk,
+        detail: `ajout=${addedOk}, retrait=${removedOk}`
+      });
+
+      // 9. Bascule vue Arbre / Liste et recentrage
+      const prevView = state.viewMode;
+      setViewMode("list");
+      const listVisible = document.getElementById("list-container").style.display === "block";
+      setViewMode("tree");
+      const treeVisible = document.getElementById("tree-container").style.display === "block";
+      centerTreeView();
+      const transformReset = state.currentTransform && state.currentTransform.k === 1;
+      setViewMode(prevView);
+      results.push({
+        name: "Bascule Arbre/Liste et recentrage zoom fonctionnels",
+        passed: listVisible && treeVisible && transformReset,
+        detail: `liste=${listVisible}, arbre=${treeVisible}, k=${state.currentTransform.k}`
+      });
+
+      // 10. Capture d'erreur dans state.logs (visibilité dans Logs)
+      const logsBeforeErr = state.logs.length;
+      window.__appendRuntimeErrorToLogs("test-check", { message: "Erreur simulée de vérification" });
+      const lastLog = state.logs[state.logs.length - 1];
+      const errLogged = state.logs.length === logsBeforeErr + 1 && lastLog.level === "ERROR";
+      results.push({
+        name: "Erreurs runtime enregistrées dans state.logs (vue Logs)",
+        passed: errLogged,
+        detail: `level=${lastLog && lastLog.level}, totalLogs=${state.logs.length}`
+      });
+
+      // 11. Suffixe de version et mention Licence Ouverte v2.0
+      const hasVersion = document.title.includes(APP_VERSION_SUFFIX) && document.getElementById("app-title").textContent.includes(APP_VERSION_SUFFIX);
+      const hasLicence = document.body.textContent.includes("Licence Ouverte") && document.body.textContent.includes("Etalab");
+      results.push({
+        name: "Suffixe version v1.4.5 et mentions Etalab présents",
+        passed: hasVersion && hasLicence,
+        detail: `version=${hasVersion}, licence=${hasLicence}`
+      });
+
+      const passedCount = results.filter((r) => r.passed).length;
       const html = `
-        <p>Résultats des tests unitaires (${APP_VERSION}) :</p>
+        <p><strong>${passedCount} / ${results.length}</strong> tests unitaires réussis (${APP_VERSION}) :</p>
         <ul>
           ${results.map((r) => `
             <li>
@@ -1006,8 +1161,8 @@
           `).join("")}
         </ul>
       `;
-      logEvent("TEST", "Exécution des tests unitaires terminée", results);
-      openModal(`🧪 Unit Tests (${APP_VERSION})`, html);
+      logEvent("TEST", `Tests unitaires exécutés : ${passedCount}/${results.length} PASS`, { passedCount, total: results.length });
+      openModal(`🧪 Unit Tests (${passedCount}/${results.length} · ${APP_VERSION})`, html);
     }
 
     function showStats() {
@@ -1026,8 +1181,7 @@
 
     function showLogsFullScreen() {
       const text = state.logs.length
-        ? state.logs.map((l) => `[${l.time}] [${l.level}] ${l.message}${l.meta ? " | " + JSON.stringify(l.meta) : ""}`).join("
-")
+        ? state.logs.map((l) => `[${l.time}] [${l.level}] ${l.message}${l.meta ? " | " + JSON.stringify(l.meta) : ""}`).join("\n")
         : "Aucun log enregistré pour le moment.";
       openModal(`📜 Logs (${APP_VERSION})`, `<pre class="log-view">${text}</pre>`);
     }
@@ -1092,6 +1246,16 @@
     renderVoeux();
     state.rootData = buildTreeData(state.formations, "", "", "type-region");
     logEvent("INFO", `Application initialisée (${APP_VERSION})`);
+    if (Array.isArray(window.__BOOT_ERRORS__) && window.__BOOT_ERRORS__.length > 0) {
+      window.__BOOT_ERRORS__.forEach((b) => {
+        state.logs.push({
+          time: b.time || new Date().toISOString(),
+          level: "ERROR",
+          message: `[boot-${b.type}] ${b.detail && b.detail.message ? b.detail.message : "Erreur au chargement"}`,
+          meta: b.detail || null
+        });
+      });
+    }
     renderTree();
   </script>
 </body>
